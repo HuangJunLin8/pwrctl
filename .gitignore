@@ -1,0 +1,59 @@
+# Build 目录
+build/
+cmake-build-*/
+cmake/
+
+
+# CMake 生成文件
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+build.ninja
+
+
+# CLion / JetBrains
+.idea/
+*.iml
+
+
+# 编译产物
+*.elf
+*.map
+*.hex
+*.bin
+*.o
+*.a
+*.d
+
+
+# 日志 / 临时文件
+*.log
+*.tmp
+*.bak
+
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+
+# 调试相关
+*.su
+*.idb
+*.pdb
+
+
+# VSCode
+.vscode/
+
+
+# Ninja / Toolchain缓存
+.ninja_log
+.ninja_deps
+
+
+# Python
+__pycache__/
+*.pyc
+
