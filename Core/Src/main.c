@@ -110,27 +110,54 @@ int main(void)
 
   OLED_I2C_Init();
 
-  // ---- Step A: Probe I2C bus — is the OLED even responding? ----
+  /*
+   * Release OLED_RST (PB5) — CubeMX inits it LOW which holds SSD1306 in reset.
+   */
+  HAL_GPIO_WritePin(OLED_RST_GPIO_Port, OLED_RST_Pin, GPIO_PIN_RESET);
+  HAL_Delay(20);
+  HAL_GPIO_WritePin(OLED_RST_GPIO_Port, OLED_RST_Pin, GPIO_PIN_SET);
+  HAL_Delay(20);
+
+  // ---- Step A: I2C address scanner — check ALL possible addresses ----
   {
       volatile int probe_result;
-      probe_result = OLED_I2C_Probe(OLED_I2C_ADDR);      // BREAKPOINT HERE
-      // probe_result raw HAL status:
-      //   0 = HAL_OK       — device ACKed!
-      //   1 = HAL_ERROR    — bus error → check g_oled_i2c_errorcode
-      //   2 = HAL_BUSY     — I2C not ready → check g_oled_i2c_state_before
-      //   3 = HAL_TIMEOUT  — no ACK → try alt address 0x7A
-      if (probe_result != 0) {
-          probe_result = OLED_I2C_Probe(OLED_I2C_ADDR_ALT);
+      volatile uint8_t found_addr = 0;
+      uint8_t addr;
+
+      // Scan every 7-bit address: 0x02..0xFE (step 2, since bit0=R/W)
+      for (addr = 0x02; addr < 0xFE; addr += 2) {
+          probe_result = OLED_I2C_Probe(addr);
+          if (probe_result == 0) {  // HAL_OK = device found!
+              found_addr = addr;
+              break;               // BREAKPOINT HERE — inspect found_addr
+          }
       }
+      // If no device found at all, found_addr stays 0
+      (void)found_addr;
       (void)probe_result;
   }
 
-  // ---- Step B: Init OLED (check g_oled_init_step after each step-in) ----
+  // ---- Step B: Try raw SSD1306 command send (bypass IsDeviceReady) ----
+  {
+      volatile int raw_result;
+      uint8_t cmd = 0xAE;  // Display OFF (harmless, any SSD1306/SSD1315 will accept)
+      raw_result = (int)OLED_I2C_Send(OLED_I2C_ADDR, OLED_CTRL_CMD, &cmd, 1);
+      // BREAKPOINT HERE — check raw_result:
+      //   0 = OLED responded to a REAL SSD1306 command!
+      //   non-zero = still failing, check g_oled_i2c_errorcode
+      // Also try alt address:
+      if (raw_result != 0) {
+          raw_result = (int)OLED_I2C_Send(OLED_I2C_ADDR_ALT, OLED_CTRL_CMD, &cmd, 1);
+      }
+      (void)raw_result;
+  }
+
+  // ---- Step C: Init OLED (check g_oled_init_step after each step-in) ----
   OLED_Init();                                            // BREAKPOINT HERE
   // After this call, g_oled_init_step should be 99.
   // If < 99, an I2C command failed; check g_oled_i2c_status.
 
-  // ---- Step C: Fill frame buffer with all-white ----
+  // ---- Step D: Fill frame buffer with all-white ----
   {
       uint8_t x, y;
       for (y = 0; y < OLED_HEIGHT; y++) {
@@ -140,7 +167,7 @@ int main(void)
       }
   }
 
-  // ---- Step D: Flush to OLED (single I2C burst) ----
+  // ---- Step E: Flush to OLED (single I2C burst) ----
   OLED_Flush();                                           // BREAKPOINT HERE
 
   // If g_oled_i2c_status != 0 here, the flush I2C send failed.
