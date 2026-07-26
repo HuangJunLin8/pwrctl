@@ -24,6 +24,10 @@ static uint8_t g_oled_fb[OLED_WIDTH * OLED_PAGES];
 // Current font instance
 static font_t g_font;
 
+// Debug: init step counter (watch in debugger)
+// 0=not started, 1..N=init step in progress, 99=done
+volatile int g_oled_init_step = 0;
+
 // -------------------- Internal helpers --------------------
 
 /**
@@ -70,82 +74,106 @@ void OLED_Init(void)
 {
     uint8_t i;
 
+    g_oled_init_step = 0;
+
     // --- Step 1: Hardware reset ---
+    g_oled_init_step = 1;
     oled_hardware_reset();
 
     // --- Step 2: SSD1306/SSD1315 initialization command sequence ---
-    // (SSD1315 is register-compatible with SSD1306)
+    // Each step sends 1-2 bytes; if any fails, g_oled_i2c_status will be non-zero.
 
     // Display off
+    g_oled_init_step = 2;
     oled_write_cmd(0xAE);
 
     // Clock divide ratio / oscillator frequency
+    g_oled_init_step = 3;
     oled_write_cmd(0xD5);
     oled_write_cmd(0x80);
 
     // Multiplex ratio = 15 (for 16-row display)
-    // Note: for a 0.42" 72x40 OLED, change to 0x27 (39 rows)
+    // For 40-row display: change 0x0F -> 0x27 (39 decimal)
+    g_oled_init_step = 4;
     oled_write_cmd(0xA8);
     oled_write_cmd(0x0F);
 
     // Display offset = 0
+    g_oled_init_step = 5;
     oled_write_cmd(0xD3);
     oled_write_cmd(0x00);
 
     // Display start line = 0
+    g_oled_init_step = 6;
     oled_write_cmd(0x40);
 
     // Charge pump enable (required for 3.3V operation)
+    g_oled_init_step = 7;
     oled_write_cmd(0x8D);
     oled_write_cmd(0x14);
 
     // Page addressing mode
+    g_oled_init_step = 8;
     oled_write_cmd(0x20);
     oled_write_cmd(0x02);
 
-    // Segment remap (column 0 = SEG0): A0 = normal, A1 = mirrored
+    // Segment remap A1 (mirrored horizontally)
+    g_oled_init_step = 9;
     oled_write_cmd(0xA1);
 
-    // COM scan direction: C0 = normal, C8 = remapped (vertical flip)
+    // COM scan direction C8 (remapped, vertical flip)
+    g_oled_init_step = 10;
     oled_write_cmd(0xC8);
 
     // COM pin hardware configuration
+    g_oled_init_step = 11;
     oled_write_cmd(0xDA);
     oled_write_cmd(0x02);
 
-    // Contrast (0x00 - 0xFF)
+    // Contrast
+    g_oled_init_step = 12;
     oled_write_cmd(0x81);
     oled_write_cmd(0xAF);
 
     // Pre-charge period
+    g_oled_init_step = 13;
     oled_write_cmd(0xD9);
     oled_write_cmd(0xF1);
 
     // VCOMH deselect level
+    g_oled_init_step = 14;
     oled_write_cmd(0xDB);
     oled_write_cmd(0x20);
 
     // Deactivate scrolling
+    g_oled_init_step = 15;
     oled_write_cmd(0x2E);
 
     // Display follows RAM content (not all-on)
+    g_oled_init_step = 16;
     oled_write_cmd(0xA4);
 
     // Normal display (non-inverted)
+    g_oled_init_step = 17;
     oled_write_cmd(0xA6);
 
     // Display on
+    g_oled_init_step = 18;
     oled_write_cmd(0xAF);
 
     // --- Step 3: Clear frame buffer ---
+    g_oled_init_step = 19;
     for (i = 0; i < sizeof(g_oled_fb); i++)
     {
         g_oled_fb[i] = 0x00;
     }
 
     // --- Step 4: Initialize default font ---
+    g_oled_init_step = 20;
     Font_Init(&g_font);
     Font_SetType(&g_font, FONT_Terminus_14);
+
+    g_oled_init_step = 99;  // Init complete
 }
 
 

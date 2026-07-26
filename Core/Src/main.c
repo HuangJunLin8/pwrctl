@@ -93,27 +93,52 @@ int main(void)
   MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
 
-  // Initialize OLED (I2C1 already initialized by MX_I2C1_Init above)
+  /*
+   * ==================== OLED DEBUG SEQUENCE ====================
+   *
+   * Set breakpoints on each numbered step. Watch these variables:
+   *   g_oled_i2c_status   — HAL return code (0=OK)
+   *   g_oled_i2c_err_cnt  — error counter
+   *   g_oled_init_step    — init progress (99=done)
+   *   g_oled_debug_addr   — last address tried
+   *   hi2c1.State         — I2C peripheral state
+   *   hi2c1.ErrorCode     — I2C error flags
+   */
+
   OLED_I2C_Init();
-  OLED_Init();
 
-  // Draw a test screen: "Hello" at top-left
-  OLED_DrawASCII(0, 0, "Hello PWM!");
-  OLED_Flush();
+  // ---- Step A: Probe I2C bus — is the OLED even responding? ----
+  // Try address 0x78 first (most common)
+  {
+      volatile int probe_result;
+      probe_result = OLED_I2C_Probe(OLED_I2C_ADDR);      // BREAKPOINT HERE
+      // probe_result: 0=device found, 1=no ACK, 2=bus error
+      // If not found, also try 0x7A:
+      if (probe_result != 0) {
+          probe_result = OLED_I2C_Probe(OLED_I2C_ADDR_ALT);
+      }
+      (void)probe_result;  // suppress unused warning
+  }
 
-  HAL_Delay(2000);
+  // ---- Step B: Init OLED (check g_oled_init_step after each step-in) ----
+  OLED_Init();                                            // BREAKPOINT HERE
+  // After this call, g_oled_init_step should be 99.
+  // If < 99, an I2C command failed; check g_oled_i2c_status.
 
-  // Fill screen line by line as a visual test
+  // ---- Step C: Fill frame buffer with all-white ----
   {
       uint8_t x, y;
       for (y = 0; y < OLED_HEIGHT; y++) {
           for (x = 0; x < OLED_WIDTH; x++) {
               OLED_SetPixel(x, y, 1);
           }
-          OLED_Flush();
-          HAL_Delay(50);
       }
   }
+
+  // ---- Step D: Flush to OLED (single I2C burst) ----
+  OLED_Flush();                                           // BREAKPOINT HERE
+
+  // If g_oled_i2c_status != 0 here, the flush I2C send failed.
 
   /* USER CODE END 2 */
 
