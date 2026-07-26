@@ -9,8 +9,6 @@
  * Implementation note:
  *   We build a combined buffer: [ctrl_byte | data[0] | ... | data[N-1]]
  *   and send it with HAL_I2C_Master_Transmit() in a single I2C transaction.
- *   This avoids the "memory address" semantics of HAL_I2C_Mem_Write()
- *   and matches exactly what the SSD1306 expects on the wire.
  */
 
 #include "oled_i2c.h"
@@ -20,25 +18,81 @@
 extern I2C_HandleTypeDef hi2c1;
 
 // ===================== Debug globals =====================
-volatile int      g_oled_i2c_status  = 0;
-volatile int      g_oled_i2c_err_cnt = 0;
-volatile uint8_t  g_oled_debug_addr  = 0;
+volatile int      g_oled_i2c_status       = 0;
+volatile int      g_oled_i2c_err_cnt      = 0;
+volatile uint8_t  g_oled_debug_addr       = 0;
+volatile uint32_t g_oled_i2c_state_before = 0;
+volatile uint32_t g_oled_i2c_state_after  = 0;
+volatile uint32_t g_oled_i2c_errorcode    = 0;
 
-// Max payload for combined buffer (SSD1306 page = 96 bytes + 1 ctrl)
-#define OLED_I2C_BUF_SIZE   (OLED_WIDTH + 1)
+// Max payload for combined buffer (SSD1306 max page = 128 bytes + 1 ctrl)
+#define OLED_I2C_BUF_SIZE   (128 + 1)
 
 // ==================== OLED I2C initialization ====================
 
 void OLED_I2C_Init(void)
 {
-    // I2C1 is already configured by CubeMX MX_I2C1_Init():
-    //   - PB6 = SCL (AF1, open-drain, no pull)
-    //   - PB7 = SDA (AF1, open-drain, no pull)
-    //   - Timing = 0x10805D88 (CubeMX computed)
+    g_oled_i2c_status       = 0;
+    g_oled_i2c_err_cnt      = 0;
+    g_oled_debug_addr       = 0;
+    g_oled_i2c_state_before = 0;
+    g_oled_i2c_state_after  = 0;
+    g_oled_i2c_errorcode    = 0;
+}
 
-    g_oled_i2c_status  = 0;
-    g_oled_i2c_err_cnt = 0;
-    g_oled_debug_addr  = 0;
+// ==================== I2C bus recovery ====================
+
+/**
+ * Try to recover a stuck I2C bus.
+ *
+ * If SDA is held low by a slave, send up to 9 SCL pulses to clock out
+ * any unfinished transaction, then generate a STOP condition.
+ *
+ * Returns 0 on success.
+ */
+static int OLED_I2C_RecoverBus(void)
+{
+    GPIO_InitTypeDef GPIO_InitStruct = {0};
+    uint32_t i;
+
+    // --- Step 1: Switch SCL/SDA to GPIO open-drain, manually clock out any stuck byte ---
+    // De-init I2C first
+    HAL_I2C_DeInit(&hi2c1);
+
+    // Configure SCL (PB6) as open-drain output
+    GPIO_InitStruct.Pin   = OLED_SCL_Pin;
+    GPIO_InitStruct.Mode  = GPIO_MODE_OUTPUT_OD;
+    GPIO_InitStruct.Pull  = GPIO_NOPULL;
+    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;
+    HAL_GPIO_Init(OLED_SCL_GPIO_Port, &GPIO_InitStruct);
+
+    // Configure SDA (PB7) as open-drain output
+    GPIO_InitStruct.Pin  = OLED_SDA_Pin;
+    HAL_GPIO_Init(OLED_SDA_GPIO_Port, &GPIO_InitStruct);
+
+    // Drive SDA high (release), then toggle SCL up to 9 times
+    HAL_GPIO_WritePin(OLED_SDA_GPIO_Port, OLED_SDA_Pin, GPIO_PIN_SET);
+    for (i = 0; i < 9; i++) {
+        HAL_GPIO_WritePin(OLED_SCL_GPIO_Port, OLED_SCL_Pin, GPIO_PIN_SET);
+        // ~5us delay (48MHz: ~240 cycles = ~5us)
+        for (volatile int d = 0; d < 50; d++) { }
+        HAL_GPIO_WritePin(OLED_SCL_GPIO_Port, OLED_SCL_Pin, GPIO_PIN_RESET);
+        for (volatile int d = 0; d < 50; d++) { }
+    }
+
+    // --- Step 2: Generate STOP condition ---
+    // SCL high, then SDA low→high
+    HAL_GPIO_WritePin(OLED_SCL_GPIO_Port, OLED_SCL_Pin, GPIO_PIN_SET);
+    for (volatile int d = 0; d < 50; d++) { }
+    HAL_GPIO_WritePin(OLED_SDA_GPIO_Port, OLED_SDA_Pin, GPIO_PIN_RESET);
+    for (volatile int d = 0; d < 50; d++) { }
+    HAL_GPIO_WritePin(OLED_SDA_GPIO_Port, OLED_SDA_Pin, GPIO_PIN_SET);
+    for (volatile int d = 0; d < 50; d++) { }
+
+    // --- Step 3: Re-initialize I2C ---
+    MX_I2C1_Init();
+
+    return 0;
 }
 
 // ==================== I2C device probe ====================
@@ -49,10 +103,12 @@ void OLED_I2C_Init(void)
  * HAL_I2C_IsDeviceReady() sends:
  *   START -> DevAddr(W) -> wait for ACK -> STOP
  *
- * Returns immediately if ACK received; retries up to `Trials` times.
- *
  * @param addr_7bit  8-bit I2C address (7-bit << 1)
- * @return 0 = device ACKed, 1 = no ACK (device not present), 2 = HAL bus error
+ * @return raw HAL status:
+ *   0 = HAL_OK       — device acknowledged
+ *   1 = HAL_ERROR    — bus error (BERR, ARLO)
+ *   2 = HAL_BUSY     — peripheral not in ready state
+ *   3 = HAL_TIMEOUT  — no ACK from any device
  */
 int OLED_I2C_Probe(uint8_t addr_7bit)
 {
@@ -60,19 +116,34 @@ int OLED_I2C_Probe(uint8_t addr_7bit)
 
     g_oled_debug_addr = addr_7bit;
 
-    // HAL_I2C_IsDeviceReady: 2 trials, 10ms timeout each
+    // ---- Snapshot BEFORE ----
+    g_oled_i2c_state_before = (uint32_t)hi2c1.State;
+    g_oled_i2c_errorcode    = (uint32_t)hi2c1.ErrorCode;
+
+    // If I2C is not ready, try a soft re-init
+    if (hi2c1.State != HAL_I2C_STATE_READY) {
+        g_oled_i2c_state_before = (uint32_t)hi2c1.State;
+        // Re-init the I2C peripheral
+        if (HAL_I2C_Init(&hi2c1) != HAL_OK) {
+            g_oled_i2c_status = -2;
+            return (int)HAL_ERROR;
+        }
+    }
+
+    // Probe device — 2 trials, 10ms timeout each
     rc = HAL_I2C_IsDeviceReady(&hi2c1, addr_7bit, 2, 10);
 
-    g_oled_i2c_status = (int)rc;
+    // ---- Snapshot AFTER ----
+    g_oled_i2c_state_after = (uint32_t)hi2c1.State;
+    g_oled_i2c_errorcode   = (uint32_t)hi2c1.ErrorCode;
+    g_oled_i2c_status      = (int)rc;
 
-    if (rc == HAL_OK) {
-        return 0;   // Device found
-    } else if (rc == HAL_TIMEOUT) {
-        return 1;   // No response
-    } else {
+    if (rc != HAL_OK) {
         g_oled_i2c_err_cnt++;
-        return 2;   // Bus error or other
     }
+
+    // Return raw HAL status so you can see HAL_ERROR vs HAL_BUSY vs HAL_TIMEOUT
+    return (int)rc;
 }
 
 // ==================== I2C send ====================
@@ -82,9 +153,6 @@ int OLED_I2C_Probe(uint8_t addr_7bit)
  *
  * Builds combined buffer: [ctrl_byte][payload...]
  * Sends with HAL_I2C_Master_Transmit() in one I2C transaction.
- *
- * This matches the SSD1306 wire protocol exactly:
- *   START -> DevAddr(W) -> CtrlByte -> Data[0] -> ... -> STOP
  *
  * @returns HAL status (HAL_OK = 0 on success)
  */
@@ -112,15 +180,22 @@ uint8_t OLED_I2C_Send(uint8_t device_addr,
 
     g_oled_debug_addr = device_addr;
 
+    // Snapshot before
+    g_oled_i2c_state_before = (uint32_t)hi2c1.State;
+    g_oled_i2c_errorcode    = (uint32_t)hi2c1.ErrorCode;
+
     // Send in one shot:
     //   START -> DevAddr(W) -> tx_buf[0..len] -> STOP
     rc = HAL_I2C_Master_Transmit(&hi2c1,
                                  device_addr,
                                  tx_buf,
                                  (uint16_t)(len + 1),
-                                 100);   // 100ms timeout
+                                 100);
 
-    g_oled_i2c_status = (int)rc;
+    // Snapshot after
+    g_oled_i2c_state_after = (uint32_t)hi2c1.State;
+    g_oled_i2c_errorcode   = (uint32_t)hi2c1.ErrorCode;
+    g_oled_i2c_status      = (int)rc;
 
     if (rc != HAL_OK) {
         g_oled_i2c_err_cnt++;

@@ -97,27 +97,32 @@ int main(void)
    * ==================== OLED DEBUG SEQUENCE ====================
    *
    * Set breakpoints on each numbered step. Watch these variables:
-   *   g_oled_i2c_status   — HAL return code (0=OK)
-   *   g_oled_i2c_err_cnt  — error counter
-   *   g_oled_init_step    — init progress (99=done)
-   *   g_oled_debug_addr   — last address tried
-   *   hi2c1.State         — I2C peripheral state
-   *   hi2c1.ErrorCode     — I2C error flags
+   *
+   *   g_oled_i2c_status       — exact HAL return value (0=OK,1=ERROR,2=BUSY,3=TIMEOUT)
+   *   g_oled_i2c_err_cnt      — error counter
+   *   g_oled_i2c_state_before — hi2c1.State BEFORE last I2C call
+   *   g_oled_i2c_state_after  — hi2c1.State AFTER  last I2C call
+   *   g_oled_i2c_errorcode    — hi2c1.ErrorCode (BERR, ARLO, AF, OVR, etc.)
+   *   g_oled_init_step        — init progress (99=done)
+   *   hi2c1.State             — live I2C peripheral state
+   *   hi2c1.ErrorCode         — live I2C error flags
    */
 
   OLED_I2C_Init();
 
   // ---- Step A: Probe I2C bus — is the OLED even responding? ----
-  // Try address 0x78 first (most common)
   {
       volatile int probe_result;
       probe_result = OLED_I2C_Probe(OLED_I2C_ADDR);      // BREAKPOINT HERE
-      // probe_result: 0=device found, 1=no ACK, 2=bus error
-      // If not found, also try 0x7A:
+      // probe_result raw HAL status:
+      //   0 = HAL_OK       — device ACKed!
+      //   1 = HAL_ERROR    — bus error → check g_oled_i2c_errorcode
+      //   2 = HAL_BUSY     — I2C not ready → check g_oled_i2c_state_before
+      //   3 = HAL_TIMEOUT  — no ACK → try alt address 0x7A
       if (probe_result != 0) {
           probe_result = OLED_I2C_Probe(OLED_I2C_ADDR_ALT);
       }
-      (void)probe_result;  // suppress unused warning
+      (void)probe_result;
   }
 
   // ---- Step B: Init OLED (check g_oled_init_step after each step-in) ----
