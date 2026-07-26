@@ -24,7 +24,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "oled_disp.h"
+#include "oled_i2c.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -91,6 +92,28 @@ int main(void)
   MX_ADC_Init();
   MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
+
+  // Initialize OLED (I2C1 already initialized by MX_I2C1_Init above)
+  OLED_I2C_Init();
+  OLED_Init();
+
+  // Draw a test screen: "Hello" at top-left
+  OLED_DrawASCII(0, 0, "Hello PWM!");
+  OLED_Flush();
+
+  HAL_Delay(2000);
+
+  // Fill screen line by line as a visual test
+  {
+      uint8_t x, y;
+      for (y = 0; y < OLED_HEIGHT; y++) {
+          for (x = 0; x < OLED_WIDTH; x++) {
+              OLED_SetPixel(x, y, 1);
+          }
+          OLED_Flush();
+          HAL_Delay(50);
+      }
+  }
 
   /* USER CODE END 2 */
 

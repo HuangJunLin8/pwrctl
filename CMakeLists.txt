@@ -45,11 +45,19 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
+    # OLED display driver
+    Core/BSP/OLED/oled_disp.c
+    Core/BSP/OLED/oled_i2c.c
+    # Font library
+    Libs/Font/font.c
+    Libs/Font/font_data.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
+    Core/BSP/OLED
+    Libs/Font
 )
 
 # Add project symbols (macros)
