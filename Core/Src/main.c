@@ -144,13 +144,17 @@ int main(void)
       uint8_t addr;
 
       // Scan every 7-bit address: 0x02..0xFE (step 2, since bit0=R/W)
-      for (addr = 0x02; addr < 0xFE; addr += 2) {
+      for (addr = 0x03; addr < 0x77; addr++) {
           probe_result = OLED_I2C_Probe(addr);
           if (probe_result == 0) {  // HAL_OK = device found!
               found_addr = addr;
               break;               // BREAKPOINT HERE — inspect found_addr
           }
+          HAL_Delay(5);
       }
+
+      uint8_t ret = OLED_I2C_Probe(0x3C);
+
       // If no device found at all, found_addr stays 0
       (void)found_addr;
       (void)probe_result;

@@ -42,9 +42,9 @@ void delay_us(uint32_t us)
 /**
  * I2C 半周期延时 (~5us, 对应 ~100kHz SCL).
  */
-static inline void i2c_half_delay(void)
+static inline void i2c_delay(void)
 {
-    delay_us(5);
+    delay_us(50);
 }
 
 // ===================== I2C 位操作原语 =====================
@@ -55,13 +55,13 @@ static inline void i2c_half_delay(void)
 static void i2c_start(void)
 {
     SDA_H();
-    i2c_half_delay();
+    i2c_delay();
     SCL_H();
-    i2c_half_delay();
+    i2c_delay();
     SDA_L();      // SDA 下降沿 = START
-    i2c_half_delay();
+    i2c_delay();
     SCL_L();      // 占用总线
-    i2c_half_delay();
+    i2c_delay();
 }
 
 /**
@@ -70,11 +70,11 @@ static void i2c_start(void)
 static void i2c_stop(void)
 {
     SDA_L();
-    i2c_half_delay();
+    i2c_delay();
     SCL_H();
-    i2c_half_delay();
+    i2c_delay();
     SDA_H();      // SDA 上升沿 = STOP
-    i2c_half_delay();
+    i2c_delay();
 }
 
 /**
@@ -83,13 +83,13 @@ static void i2c_stop(void)
 static void i2c_write_bit(uint8_t val)
 {
     if (val) SDA_H(); else SDA_L();
-    i2c_half_delay();
+    i2c_delay();
 
     SCL_H();      // 从机采样
-    i2c_half_delay();
+    i2c_delay();
 
     SCL_L();      // 准备下一位
-    i2c_half_delay();
+    i2c_delay();
 }
 
 /**
@@ -100,15 +100,15 @@ static uint8_t i2c_read_ack(void)
     uint8_t ack;
 
     SDA_H();      // 释放 SDA (开漏高阻, 从机可拉低)
-    i2c_half_delay();
+    i2c_delay();
 
     SCL_H();      // 从机驱动 SDA
-    i2c_half_delay();
+    i2c_delay();
 
     ack = (uint8_t)SDA_RD();  // 0=ACK, 1=NACK
 
     SCL_L();
-    i2c_half_delay();
+    i2c_delay();
 
     return ack;
 }
@@ -137,18 +137,18 @@ static int i2c_recover_bus(void)
     SDA_H();
     for (i = 0; i < 9; i++) {
         SCL_L();
-        i2c_half_delay();
+        i2c_delay();
         SCL_H();
-        i2c_half_delay();
+        i2c_delay();
     }
 
     // STOP
     SDA_L();
-    i2c_half_delay();
+    i2c_delay();
     SCL_H();
-    i2c_half_delay();
+    i2c_delay();
     SDA_H();
-    i2c_half_delay();
+    i2c_delay();
 
     return 0;
 }
@@ -160,7 +160,7 @@ void OLED_I2C_Init(void)
     /* GPIO 已由 CubeMX 配置为开漏输出，只需释放总线 */
     SCL_H();
     SDA_H();
-    i2c_half_delay();
+    i2c_delay();
 
     /* 恢复可能挂死的总线 */
     i2c_recover_bus();
@@ -171,7 +171,9 @@ int OLED_I2C_Probe(uint8_t addr_7bit)
     uint8_t ack;
 
     i2c_start();
-    ack = i2c_write_byte(addr_7bit & 0xFE);  // 写方向
+
+    ack = i2c_write_byte(addr_7bit << 1);
+
     i2c_stop();
 
     return (ack == 0) ? 0 : 3;  // 0=找到, 3=超时(兼容原 HAL_TIMEOUT)
