@@ -1,113 +1,80 @@
 /**
- * oled_i2c.h -- SSD1306/SSD1315 I2C driver (STM32F030 HAL)
+ * oled_i2c.h -- SSD1306/SSD1315 软件 I2C 驱动 (STM32F030, GPIO bit-bang)
  *
- * Ported from OLED_IIC reference project (WS51F6240 / C51), adapted for STM32F030.
- * Uses STM32 HAL I2C master transmit in polling mode.
+ * CubeMX 已关闭硬件 I2C1, PB6/PB7 配置为普通 GPIO。
+ * 本驱动用 GPIO 位操作实现标准 I2C 协议:
+ *   START -> DevAddr(W) -> ACK -> CtrlByte -> ACK -> Data[0..N-1] -> ACK -> STOP
  *
- * Protocol: SSD1306 uses "control byte + data" I2C format:
- *   START -> DevAddr(W) -> ACK -> CtrlByte -> ACK -> Data[0] -> ACK -> ... -> STOP
+ * 引脚映射 (CubeMX 配置, OLED_I2C_Init 会重设为开漏):
+ *   PB6 = SCL
+ *   PB7 = SDA
+ *   PB5 = OLED_RST (GPIO 推挽输出, 由 oled_disp.c 控制)
  *
- * Implementation: build a combined buffer [CtrlByte | Data...] and send with
- * HAL_I2C_Master_Transmit() in one shot.
- *
- * Pin mapping (CubeMX configured):
- *   PB6 = I2C1_SCL (AF1, open-drain)
- *   PB7 = I2C1_SDA (AF1, open-drain)
- *   PB5 = OLED_RST (GPIO output, push-pull)
+ * 时序: ~100kHz I2C, 使用 NOP 循环粗延时 (STM32F030 无 DWT)
  */
 
 #ifndef OLED_I2C_H
 #define OLED_I2C_H
 
 #include "main.h"
-#include "i2c.h"
 
-// ===================== SSD1306 I2C slave address =====================
-// 7-bit address 0x3C << 1 = 0x78 (SA0 pin = LOW, most common)
-// Alternate: 0x7A when SA0 pin = HIGH
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// ===================== SSD1306 I2C 从机地址 =====================
+// 7-bit 地址 0x3C << 1 = 0x78 (SA0=GND, 最常见)
 #define OLED_I2C_ADDR       0x78
 #define OLED_I2C_ADDR_ALT   0x7A
 
-// Control byte prefixes
-#define OLED_CTRL_CMD       0x00   // Next bytes are commands
-#define OLED_CTRL_DATA      0x40   // Next bytes are display data
+// 控制字节前缀
+#define OLED_CTRL_CMD       0x00   // 后续字节为命令
+#define OLED_CTRL_DATA      0x40   // 后续字节为显示数据
 
 
-// ===================== Debug globals (watch in debugger) =====================
-
-// Last HAL status from any I2C operation
-//   HAL_OK      = 0  — success
-//   HAL_ERROR   = 1  — bus error (check hi2c1.ErrorCode)
-//   HAL_BUSY    = 2  — peripheral busy (not in READY state)
-//   HAL_TIMEOUT = 3  — no ACK from device
-extern volatile int      g_oled_i2c_status;
-
-// Error counter — increments on each I2C failure
-extern volatile int      g_oled_i2c_err_cnt;
-
-// Last device address that was attempted
-extern volatile uint8_t  g_oled_debug_addr;
-
-// hi2c1.State snapshot BEFORE last I2C operation
-//   HAL_I2C_STATE_RESET    = 0x00
-//   HAL_I2C_STATE_READY    = 0x20
-//   HAL_I2C_STATE_BUSY     = 0x24
-//   HAL_I2C_STATE_BUSY_TX  = 0x25
-//   HAL_I2C_STATE_ERROR    = 0x40
-extern volatile uint32_t g_oled_i2c_state_before;
-
-// hi2c1.State snapshot AFTER last I2C operation
-extern volatile uint32_t g_oled_i2c_state_after;
-
-// hi2c1.ErrorCode snapshot after last I2C operation
-//   HAL_I2C_ERROR_NONE = 0x00000000
-//   HAL_I2C_ERROR_BERR = 0x00000001  — bus error (misplaced START/STOP)
-//   HAL_I2C_ERROR_ARLO = 0x00000002  — arbitration lost
-//   HAL_I2C_ERROR_AF   = 0x00000004  — acknowledge failure (NACK)
-//   HAL_I2C_ERROR_OVR  = 0x00000008  — overrun/underrun
-//   HAL_I2C_ERROR_DMA  = 0x00000010  — DMA transfer error
-//   HAL_I2C_ERROR_TIMEOUT = 0x00000020
-extern volatile uint32_t g_oled_i2c_errorcode;
-
-
-// ===================== Function declarations =====================
+// ===================== 函数声明 =====================
 
 /**
- * Initialize OLED I2C interface (lightweight).
- * I2C1 peripheral must already be initialized by CubeMX's MX_I2C1_Init().
+ * 初始化软件 I2C 接口。
+ * CubeMX 已将 PB6(SCL)/PB7(SDA) 配置为开漏输出,
+ * 本函数释放总线 (SCL=1, SDA=1) 并尝试恢复挂死状态。
  */
 void OLED_I2C_Init(void);
 
 /**
- * Probe a 7-bit I2C address — check if any device ACKs.
+ * 探测 7-bit I2C 地址 — 检查是否有设备应答。
  *
- * Uses HAL_I2C_IsDeviceReady() with a short timeout.
- * Call this FIRST to verify the OLED is wired correctly.
+ * 发送: START -> DevAddr(W) -> 等待 ACK -> STOP
  *
- * @param addr_7bit  8-bit address (7-bit << 1, e.g. 0x78)
- * @return raw HAL status:
- *   0 = HAL_OK       — device acknowledged
- *   1 = HAL_ERROR    — bus error (check g_oled_i2c_errorcode)
- *   2 = HAL_BUSY     — peripheral not ready
- *   3 = HAL_TIMEOUT  — no ACK from any device
+ * @param addr_7bit  8-bit I2C 地址 (7-bit << 1, 如 0x78)
+ * @return 0 = 设备应答 (ACK), 非 0 = 无应答
  */
 int OLED_I2C_Probe(uint8_t addr_7bit);
 
 /**
- * Send data to OLED via I2C with a control byte prefix.
+ * 通过 I2C 向 OLED 发送数据 (含控制字节前缀)。
  *
- * Builds a combined buffer [ctrl_byte][data...] and transmits in one shot
- * using HAL_I2C_Master_Transmit().
+ * 发送序列: START -> DevAddr(W) -> ACK -> CtrlByte -> ACK -> Data -> ACK -> STOP
  *
- * @param device_addr  I2C 8-bit address (e.g. OLED_I2C_ADDR = 0x78)
- * @param ctrl_byte    0x00 = command, 0x40 = data
- * @param buf          Payload buffer
- * @param len          Payload length in bytes
- * @return HAL status: 0 (HAL_OK) on success
+ * @param device_addr  I2C 8-bit 地址 (如 OLED_I2C_ADDR = 0x78)
+ * @param ctrl_byte    0x00 = 命令, 0x40 = 数据
+ * @param buf          数据缓冲区
+ * @param len          数据长度 (字节)
+ * @return 0 = 成功
  */
 uint8_t OLED_I2C_Send(uint8_t device_addr,
                       uint8_t ctrl_byte,
                       uint8_t *buf,
                       uint8_t len);
+
+/**
+ * 微秒级延时 (NOP 循环, F030@48MHz).
+ * 用于软件 I2C 时序控制。
+ */
+void delay_us(uint32_t us);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif // OLED_I2C_H
