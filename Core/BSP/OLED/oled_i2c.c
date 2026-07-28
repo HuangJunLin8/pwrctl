@@ -44,7 +44,7 @@ void delay_us(uint32_t us)
  */
 static inline void i2c_delay(void)
 {
-    delay_us(50);
+    delay_us(5);
 }
 
 // ===================== I2C 位操作原语 =====================

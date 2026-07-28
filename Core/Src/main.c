@@ -91,26 +91,6 @@ int main(void)
   MX_ADC_Init();
   /* USER CODE BEGIN 2 */
 
-  /*
-   * ==================== BUTTON DEBUG SEQUENCE ====================
-   */
-
-  // ---- Step 2: Read button states without debounce ----
-  {
-      volatile uint32_t key1_state = HAL_GPIO_ReadPin(KEY1_GPIO_Port, KEY1_Pin);
-      volatile uint32_t key2_state = HAL_GPIO_ReadPin(KEY2_GPIO_Port, KEY2_Pin);
-      volatile uint32_t key3_state = HAL_GPIO_ReadPin(KEY3_GPIO_Port, KEY3_Pin);
-
-      // Breakpoint here and inspect values:
-      //   GPIO_PIN_SET = button pressed (1)
-      //   GPIO_PIN_RESET = button released (0)
-
-      // Variables will hold button states for inspection in debugger
-      (void)key1_state;
-      (void)key2_state;
-      (void)key3_state;
-  }
-
 
   /*
    * ==================== OLED DEBUG SEQUENCE ====================
@@ -128,14 +108,6 @@ int main(void)
    */
 
   OLED_I2C_Init();
-
-  /*
-   * Release OLED_RST (PB5) — CubeMX inits it LOW which holds SSD1306 in reset.
-   */
-  HAL_GPIO_WritePin(OLED_RST_GPIO_Port, OLED_RST_Pin, GPIO_PIN_RESET);
-  HAL_Delay(20);
-  HAL_GPIO_WritePin(OLED_RST_GPIO_Port, OLED_RST_Pin, GPIO_PIN_SET);
-  HAL_Delay(20);
 
   // ---- Step A: I2C address scanner — check ALL possible addresses ----
   {
@@ -200,6 +172,11 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+
+    OLED_Clear();
+    OLED_DrawASCII(0, 0, "Hello OLED!");
+    OLED_Flush();
+    HAL_Delay(1000);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
