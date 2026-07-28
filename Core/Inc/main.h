@@ -61,10 +61,10 @@ void Error_Handler(void);
 #define PWM1_GPIO_Port GPIOA
 #define OUT_EN_Pin GPIO_PIN_7
 #define OUT_EN_GPIO_Port GPIOA
-#define KEY2_Pin GPIO_PIN_0
-#define KEY2_GPIO_Port GPIOB
-#define LED_Pin GPIO_PIN_1
-#define LED_GPIO_Port GPIOB
+#define LED0_Pin GPIO_PIN_0
+#define LED0_GPIO_Port GPIOB
+#define LED1_Pin GPIO_PIN_1
+#define LED1_GPIO_Port GPIOB
 #define KEY1_Pin GPIO_PIN_12
 #define KEY1_GPIO_Port GPIOA
 #define PWM2_Pin GPIO_PIN_4

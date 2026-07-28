@@ -20,7 +20,7 @@
 #include "i2c.h"
 
 // SSD1306 I2C slave address (7-bit: 0x3C, left-shifted 1 bit = 0x78)
-#define OLED_I2C_ADDR   0x78
+#define OLED_I2C_ADDR   0x7A
 
 // Control byte: 0x00 = following bytes are commands, 0x40 = following bytes are data
 #define OLED_CTRL_CMD   0x00
