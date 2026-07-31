@@ -91,15 +91,23 @@ int main(void)
   MX_GPIO_Init();
   MX_ADC_Init();
   MX_TIM3_Init();
+  MX_TIM16_Init();
   /* USER CODE BEGIN 2 */
 
+  // 计数器清0
+  __HAL_TIM_SET_COUNTER(&htim3,0);
+  __HAL_TIM_SET_COUNTER(&htim16,0);
+
+  // 启动 PWM 输出
+  HAL_TIM_PWM_Start(&htim3,TIM_CHANNEL_1);
+  HAL_TIM_PWM_Start(&htim16,TIM_CHANNEL_1);
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    
+
     HAL_Delay(1000);
 
     /* USER CODE END WHILE */
