@@ -19,6 +19,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "adc.h"
+#include "tim.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
@@ -89,6 +90,7 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_ADC_Init();
+  MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
 
 
@@ -173,10 +175,20 @@ int main(void)
   while (1)
   {
 
-    OLED_Clear();
-    OLED_DrawASCII(0, 0, "Hello OLED!");
-    OLED_Flush();
-    HAL_Delay(1000);
+    // OLED_Clear();
+    // OLED_DrawASCII(0, 0, "Hello OLED!");
+    // OLED_Flush();
+    // HAL_Delay(1000);
+
+    HAL_GPIO_WritePin(PWM2_GPIO_Port, PWM2_Pin, GPIO_PIN_SET);
+
+    delay_us(90);
+
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_6, GPIO_PIN_RESET);
+
+    delay_us(10);
+
+
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
