@@ -61,6 +61,8 @@ void Error_Handler(void);
 #define BOOST_ST_GPIO_Port GPIOA
 #define BOOST_EN_Pin GPIO_PIN_4
 #define BOOST_EN_GPIO_Port GPIOA
+#define PWM1_Pin GPIO_PIN_6
+#define PWM1_GPIO_Port GPIOA
 #define OUT_EN_Pin GPIO_PIN_7
 #define OUT_EN_GPIO_Port GPIOA
 #define OLED_SDA_Pin GPIO_PIN_0
@@ -69,6 +71,8 @@ void Error_Handler(void);
 #define OLED_SCL_GPIO_Port GPIOB
 #define KEY1_Pin GPIO_PIN_12
 #define KEY1_GPIO_Port GPIOA
+#define PMW2_Pin GPIO_PIN_4
+#define PMW2_GPIO_Port GPIOB
 #define OLED_RST_Pin GPIO_PIN_5
 #define OLED_RST_GPIO_Port GPIOB
 
