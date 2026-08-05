@@ -40,13 +40,6 @@ static void oled_write_cmd(uint8_t cmd)
     OLED_I2C_Send(OLED_I2C_ADDR, OLED_CTRL_CMD, &cmd, 1);
 }
 
-/**
- * Send multi-byte commands to SSD1306/SSD1315
- */
-static void oled_write_cmds(const uint8_t *cmds, uint8_t len)
-{
-    OLED_I2C_Send(OLED_I2C_ADDR, OLED_CTRL_CMD, (uint8_t *)cmds, len);
-}
 
 /**
  * Hardware reset the OLED via RST pin (PB5)
