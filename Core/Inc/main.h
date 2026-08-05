@@ -57,8 +57,8 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
-#define BOOST_ST_Pin GPIO_PIN_3
-#define BOOST_ST_GPIO_Port GPIOA
+#define OUTPUT_I_Pin GPIO_PIN_0
+#define OUTPUT_I_GPIO_Port GPIOA
 #define BOOST_EN_Pin GPIO_PIN_4
 #define BOOST_EN_GPIO_Port GPIOA
 #define PWM1_Pin GPIO_PIN_6
