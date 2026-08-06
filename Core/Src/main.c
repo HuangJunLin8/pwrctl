@@ -47,6 +47,9 @@
 
 /* USER CODE BEGIN PV */
 
+uint16_t adc_value = 0;  // ST-LINK观察
+float adc_voltage = 0;   // 方便看电压
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -94,6 +97,12 @@ int main(void)
   MX_TIM16_Init();
   /* USER CODE BEGIN 2 */
 
+  // ADC校准
+  HAL_ADCEx_Calibration_Start(&hadc);
+
+  // 启动ADC连续转换
+  HAL_ADC_Start(&hadc);
+
   // 计数器清0
   __HAL_TIM_SET_COUNTER(&htim3,0);
   __HAL_TIM_SET_COUNTER(&htim16,0);
@@ -108,8 +117,14 @@ int main(void)
   while (1)
   {
 
-    HAL_Delay(1000);
+    if(HAL_ADC_PollForConversion(&hadc,100)==HAL_OK)
+    {
+      adc_value = HAL_ADC_GetValue(&hadc);
 
+      adc_voltage = adc_value * 3.3f / 4095.0f;
+    }
+
+    HAL_Delay(100);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
