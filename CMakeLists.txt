@@ -66,7 +66,6 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     Core/BSP/OLED
-    Libs/Font
 )
 
 # Add project symbols (macros)
