@@ -1,5 +1,5 @@
 /**
- * oled_disp.h -- SSD1306/SSD1315 OLED display driver
+ * oled_disp.h -- SSD1306 OLED display driver
  *
  * Ported from OLED_IIC reference project (WS51F6240 / C51), adapted for STM32F030.
  *
@@ -9,8 +9,7 @@
  *   - Font string rendering (via font.c decoder)
  *
  * Supports:
- *   - SSD1306  (0.42" / 0.69" / 0.96" OLED)
- *   - SSD1315  (register-compatible with SSD1306)
+ *   - SSD1306  0.49" 64x32 OLED (register-compatible with SSD1315)
  */
 
 #ifndef OLED_DISP_H
@@ -23,6 +22,12 @@
 #define OLED_WIDTH   64
 #define OLED_HEIGHT  32
 #define OLED_PAGES   (OLED_HEIGHT / 8)   // 4 pages
+
+// 列地址起始偏移: SSD1306 内部 RAM 共 128 列, 不同 64x32 模组的玻璃接法不同:
+//   - 接中间 64 列 (RAM 列 32~95) 的模组需要偏移 32 (多数 SSD1315 0.49寸屏)
+//   - 接左边 64 列 (RAM 列 0~63) 的模组需要偏移 0
+// 若显示内容左右偏移或花屏, 改成 0 试一下。
+#define OLED_COL_OFFSET  32
 
 
 // ------------------------------ Control functions ---------------------------------

@@ -1,10 +1,10 @@
 /**
- * oled_disp.c -- SSD1306/SSD1315 OLED display driver implementation
+ * oled_disp.c -- SSD1306 OLED display driver implementation
  *
  * Ported from OLED_IIC reference project (WS51F6240 / C51), adapted for STM32F030.
  *
  * Architecture:
- *   Frame buffer -> OLED_Flush() -> I2C (HAL) -> SSD1306/SSD1315
+ *   Frame buffer -> OLED_Flush() -> I2C (HAL) -> SSD1306
  *
  * Frame buffer layout (SSD1306 page addressing mode):
  *   g_oled_fb[page * OLED_WIDTH + col] represents 8 vertical pixels on page 'page', column 'col'
@@ -27,7 +27,7 @@ static font_t g_font;
 // -------------------- Internal helpers --------------------
 
 /**
- * Send a single-byte command to SSD1306/SSD1315
+ * Send a single-byte command to SSD1306
  *
  * Control byte = 0x00 tells the controller the following bytes are commands.
  */
@@ -56,7 +56,7 @@ static void oled_hardware_reset(void)
 // -------------------- Public API --------------------
 
 /**
- * Initialize OLED: hardware reset, send SSD1315 init sequence,
+ * Initialize OLED: hardware reset, send SSD1306 init sequence,
  * clear frame buffer, and set default font.
  */
 void OLED_Init(void)
@@ -76,7 +76,7 @@ void OLED_Init(void)
     oled_write_cmd(0x80);
 
 
-    // SSD1315 0.49寸 64×32 OLED
+    // SSD1306 0.49寸 64×32 OLED
     // 设置复用率，32行COM输出
     oled_write_cmd(0xA8);
     oled_write_cmd(0x1F);
@@ -99,8 +99,7 @@ void OLED_Init(void)
 
     // 设置寻址模式
     // 0x02: Page Addressing Mode（页寻址）
-    // 必须与下方 OLED_Flush 的逐页写列地址方式一致；
-    // SSD1315 对寻址模式执行严格，若用水平模式(0x00)接收页定位命令会花屏
+    // 必须与下方 OLED_Flush 的逐页写列地址方式一致
     oled_write_cmd(0x20);
     oled_write_cmd(0x02);
 
@@ -155,7 +154,7 @@ void OLED_Init(void)
 
 
     // 清空显存缓冲区
-    // SSD1315 64×32:
+    // SSD1306 64×32:
     // 64列 × 4页 = 256字节 (i不能用 uint8 否则溢出)
     uint32_t i;
     for(i = 0; i < sizeof(g_oled_fb); i++)
@@ -194,11 +193,9 @@ void OLED_Flush(void)
         oled_write_cmd(0xB0 | page);
 
 
-        // SSD1315 64x32内部RAM偏移32列
-        // Column = 32
-
-        oled_write_cmd(0x00 | (32 & 0x0F));   // 低4位
-        oled_write_cmd(0x10 | (32 >> 4));    // 高4位
+        // 列地址起始偏移, 见 oled_disp.h 中 OLED_COL_OFFSET
+        oled_write_cmd((uint8_t)(0x00 | (OLED_COL_OFFSET & 0x0F)));  // 低4位
+        oled_write_cmd((uint8_t)(0x10 | (OLED_COL_OFFSET >> 4)));   // 高4位
 
 
         // 发送一页64字节数据

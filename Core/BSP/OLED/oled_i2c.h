@@ -1,5 +1,5 @@
 /**
- * oled_i2c.h -- SSD1306/SSD1315 软件 I2C 驱动 (STM32F030, GPIO bit-bang)
+ * oled_i2c.h -- SSD1306 软件 I2C 驱动 (STM32F030, GPIO bit-bang)
  *
  * CubeMX 已关闭硬件 I2C1, PB6/PB7 配置为普通 GPIO。
  * 本驱动用 GPIO 位操作实现标准 I2C 协议:

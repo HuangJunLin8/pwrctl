@@ -1,5 +1,5 @@
 /**
- * oled_i2c.c -- SSD1306/SSD1315 软件 I2C 驱动实现 (STM32F030, GPIO bit-bang)
+ * oled_i2c.c -- SSD1306 软件 I2C 驱动实现 (STM32F030, GPIO bit-bang)
  *
  * 替换原有的 HAL 硬件 I2C, 使用 GPIO 位操作实现标准 I2C 协议。
  * 参考 U8g2 库的 u8x8_byte_sw_i2c 实现思路, 改为独立驱动,
