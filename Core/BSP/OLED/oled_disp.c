@@ -123,7 +123,7 @@ void OLED_Init(void)
     // 设置显示对比度
     // 数值越大亮度越高
     oled_write_cmd(0x81);
-    oled_write_cmd(0x3F);
+    oled_write_cmd(0xCF);
 
 
     // 设置预充电周期
