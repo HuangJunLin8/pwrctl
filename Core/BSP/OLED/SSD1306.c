@@ -98,7 +98,7 @@ void OLED_Init(void)
 
     u8g2_SetFontMode(&canvasBuffer, 1);
     u8g2_SetFontDirection(&canvasBuffer, 0);
-    u8g2_SetFont(&canvasBuffer, u8g2_font_wqi10);
+    u8g2_SetFont(&canvasBuffer, u8g2_font_wqi8);
     u8g2_SetFontPosTop(&canvasBuffer);  /* y坐标改为字符顶部，y=0即在屏幕最顶部 */
 }
 
