@@ -1,17 +1,5 @@
 #include "u8g2.h"
-#include "main.h"
-
-/* ================================================
-   微秒级延时 (NOP 循环粗延时)
-   ================================================ */
-static void delay_us(uint32_t us)
-{
-    volatile uint32_t cnt = us * 12;
-    while (cnt--) {
-        __NOP();
-    }
-}
-
+#include "main.h"  /* delay_us / TIM17_Delay_Init 声明在 main.h */
 
 /* ================================================
    GPIO 与延时回调 (软件 I2C 模式)
@@ -24,7 +12,8 @@ uint8_t u8x8_gpio_and_delay(u8x8_t *u8x8,
     switch (msg)
     {
         case U8X8_MSG_GPIO_AND_DELAY_INIT:
-            /* F030 无 TIM14 延时, delay_us 为纯 NOP 循环, 无需额外初始化 */
+            /* 启动 TIM17 微秒延时定时器 (需先 MX_TIM17_Init) */
+            TIM17_Delay_Init();
             break;
 
         case U8X8_MSG_DELAY_MILLI:

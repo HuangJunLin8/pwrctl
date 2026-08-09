@@ -20,24 +20,7 @@
 #define SDA_RD()  HAL_GPIO_ReadPin(OLED_SDA_GPIO_Port, OLED_SDA_Pin)
 
 // ===================== 延时 =====================
-
-/**
- * 微秒级延时 (NOP 循环粗延时).
- *
- * STM32F030 (Cortex-M0+) 无 DWT 周期计数器,
- * 使用 volatile NOP 循环实现近似延时。
- * SYSCLK = 48MHz, 1 NOP ≈ 20.8ns
- *
- * 粗略校准: us * 12 循环次 ≈ 1us
- * 如果 I2C 通信不稳定: 增大乘数 = 减慢速率, 减小乘数 = 提高速率
- */
-void delay_us(uint32_t us)
-{
-    volatile uint32_t cnt = us * 12;
-    while (cnt--) {
-        __NOP();
-    }
-}
+// delay_us 已迁移到 main.c (基于 TIM17 定时器, 1MHz 计数), 见 main.h
 
 /**
  * I2C 半周期延时 (~5us, 对应 ~100kHz SCL).
