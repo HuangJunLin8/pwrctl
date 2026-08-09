@@ -175,18 +175,10 @@ int main(void)
   while (1)
   {
 
-    // OLED_Clear();
-    // OLED_DrawASCII(0, 0, "Hello OLED!");
-    // OLED_Flush();
-    // HAL_Delay(1000);
-
-    HAL_GPIO_WritePin(PWM2_GPIO_Port, PWM2_Pin, GPIO_PIN_SET);
-
-    delay_us(90);
-
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_6, GPIO_PIN_RESET);
-
-    delay_us(10);
+    OLED_Clear();
+    OLED_DrawASCII(0, 0, "Hello OLED!");
+    OLED_Flush();
+    HAL_Delay(1000);
 
 
     /* USER CODE END WHILE */
