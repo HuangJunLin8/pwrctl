@@ -62,7 +62,7 @@ void OLED_Init(void)
 {
     u8g2_Setup_ssd1306_i2c_64x32_1f_f(
         &canvasBuffer,
-        U8G2_R0,
+        U8G2_R2,   /* 屏幕旋转 180°, 若不想旋转改回 U8G2_R0 */
         u8x8_byte_sw_i2c,
         u8x8_gpio_and_delay
     );
