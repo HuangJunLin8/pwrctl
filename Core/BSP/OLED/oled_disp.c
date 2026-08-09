@@ -24,10 +24,6 @@ static uint8_t g_oled_fb[OLED_WIDTH * OLED_PAGES];
 // Current font instance
 static font_t g_font;
 
-// Debug: init step counter (watch in debugger)
-// 0=not started, 1..N=init step in progress, 99=done
-volatile int g_oled_init_step = 0;
-
 // -------------------- Internal helpers --------------------
 
 /**
@@ -60,108 +56,116 @@ static void oled_hardware_reset(void)
 // -------------------- Public API --------------------
 
 /**
- * Initialize OLED: hardware reset, send SSD1306/SSD1315 init sequence,
+ * Initialize OLED: hardware reset, send SSD1315 init sequence,
  * clear frame buffer, and set default font.
  */
 void OLED_Init(void)
 {
+    OLED_I2C_Init();
+
     uint8_t i;
 
-    // --- Step 1: Hardware reset ---
-    g_oled_init_step = 1;
+    // 硬件复位
     oled_hardware_reset();
 
-    // Display off
-    g_oled_init_step = 2;
+
+    // 关闭显示
     oled_write_cmd(0xAE);
 
-    // Clock divide ratio / oscillator frequency
-    g_oled_init_step = 3;
+
+    // 设置显示时钟分频和振荡频率
     oled_write_cmd(0xD5);
     oled_write_cmd(0x80);
 
-    // Multiplex ratio = 15 (for 16-row display)
-    // For 40-row display: change 0x0F -> 0x27 (39 decimal)
-    g_oled_init_step = 4;
-    oled_write_cmd(0xA8);
-    oled_write_cmd(0x0F);
 
-    // Display offset = 0
-    g_oled_init_step = 5;
+    // SSD1315 0.49寸 64×32 OLED
+    // 设置复用率，32行COM输出
+    oled_write_cmd(0xA8);
+    oled_write_cmd(0x1F);
+
+
+    // 设置显示偏移
     oled_write_cmd(0xD3);
     oled_write_cmd(0x00);
 
-    // Display start line = 0
-    g_oled_init_step = 6;
+
+    // 设置起始显示行
     oled_write_cmd(0x40);
 
-    // Charge pump enable (required for 3.3V operation)
-    g_oled_init_step = 7;
+
+    // 开启电荷泵
+    // 3.3V供电时需要开启
     oled_write_cmd(0x8D);
     oled_write_cmd(0x14);
 
-    // Page addressing mode
-    g_oled_init_step = 8;
+
+    // 设置寻址模式
+    // 0x02: Page Addressing Mode
     oled_write_cmd(0x20);
     oled_write_cmd(0x02);
 
-    // Segment remap A1 (mirrored horizontally)
-    g_oled_init_step = 9;
+
+    // 设置列地址映射
+    // A1: 左右镜像
     oled_write_cmd(0xA1);
 
-    // COM scan direction C8 (remapped, vertical flip)
-    g_oled_init_step = 10;
+
+    // 设置COM扫描方向
+    // C8: 上下翻转
     oled_write_cmd(0xC8);
 
-    // COM pin hardware configuration
-    g_oled_init_step = 11;
+
+    // 设置COM引脚硬件配置
     oled_write_cmd(0xDA);
-    oled_write_cmd(0x02);
+    oled_write_cmd(0x12);
 
-    // Contrast
-    g_oled_init_step = 12;
+
+    // 设置显示对比度
+    // 数值越大亮度越高
     oled_write_cmd(0x81);
-    oled_write_cmd(0xAF);
+    oled_write_cmd(0x3F);
 
-    // Pre-charge period
-    g_oled_init_step = 13;
+
+    // 设置预充电周期
     oled_write_cmd(0xD9);
-    oled_write_cmd(0xF1);
+    oled_write_cmd(0x22);
 
-    // VCOMH deselect level
-    g_oled_init_step = 14;
+
+    // 设置VCOMH电压等级
     oled_write_cmd(0xDB);
-    oled_write_cmd(0x20);
+    oled_write_cmd(0x00);
 
-    // Deactivate scrolling
-    g_oled_init_step = 15;
+
+    // 关闭滚动功能
     oled_write_cmd(0x2E);
 
-    // Display follows RAM content (not all-on)
-    g_oled_init_step = 16;
+
+    // 显示内容跟随显存RAM
+    // 不使用全亮模式
     oled_write_cmd(0xA4);
 
-    // Normal display (non-inverted)
-    g_oled_init_step = 17;
+
+    // 正常显示
+    // 不反色
     oled_write_cmd(0xA6);
 
-    // Display on
-    g_oled_init_step = 18;
+
+    // 开启显示
     oled_write_cmd(0xAF);
 
-    // --- Step 3: Clear frame buffer ---
-    g_oled_init_step = 19;
-    for (i = 0; i < sizeof(g_oled_fb); i++)
+
+    // 清空显存缓冲区
+    // SSD1315 64×32:
+    // 64列 × 4页 = 256字节
+    for(i = 0; i < sizeof(g_oled_fb); i++)
     {
         g_oled_fb[i] = 0x00;
     }
 
-    // --- Step 4: Initialize default font ---
-    g_oled_init_step = 20;
+
+    // 初始化默认字体
     Font_Init(&g_font);
     Font_SetType(&g_font, FONT_Terminus_14);
-
-    g_oled_init_step = 99;  // Init complete
 }
 
 

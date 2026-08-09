@@ -93,7 +93,6 @@ int main(void)
   MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
 
-  OLED_I2C_Init();
   OLED_Init();
 
   /* USER CODE END 2 */

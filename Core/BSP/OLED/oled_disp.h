@@ -20,12 +20,9 @@
 #include "font.h"
 
 // Display dimensions — adjust these for your specific OLED panel
-#define OLED_WIDTH   96
-#define OLED_HEIGHT  16
-#define OLED_PAGES   ((OLED_HEIGHT + 7) / 8)  // 2 pages for 16-pixel height
-
-// Debug: init step counter — watch in debugger (0=not started, 99=done)
-extern volatile int g_oled_init_step;
+#define OLED_WIDTH   64
+#define OLED_HEIGHT  32
+#define OLED_PAGES   (OLED_HEIGHT / 8)   // 4 pages
 
 
 // ------------------------------ Control functions ---------------------------------
