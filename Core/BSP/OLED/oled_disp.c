@@ -539,7 +539,7 @@ void OLED_SetFont(const uint8_t *font_buf)
  * Draw an ASCII string at the specified position
  *
  * @param x   start x coordinate (0 = left)
- * @param y   start y coordinate (baseline)
+ * @param y   start y coordinate (top of text; y=0 = top of screen)
  * @param str null-terminated ASCII string
  */
 void OLED_DrawASCII(uint8_t x, uint8_t y, const char *str)
@@ -555,7 +555,7 @@ void OLED_DrawASCII(uint8_t x, uint8_t y, const char *str)
  * Requires font data with Unicode glyph lookup table.
  *
  * @param x   start x coordinate (0 = left)
- * @param y   start y coordinate (baseline)
+ * @param y   start y coordinate (top of text; y=0 = top of screen)
  * @param str null-terminated UTF8 string
  */
 void OLED_DrawUTF8(uint8_t x, uint8_t y, const char *str)

@@ -158,16 +158,16 @@ int main(void)
       adc_voltage = adc_value * 3.3f / 4095.0f;
     }
 
-    /* 第一行: 原始 ADC 值, 如 "ADC:2048" */
+    /* 第一行: 原始 ADC 值, 如 "ADC:2048" (y=0 顶部, 64×32 屏第一行) */
     buf[0] = 'A'; buf[1] = 'D'; buf[2] = 'C'; buf[3] = ':'; buf[4] = '\0';
     u16_to_str(adc_value, &buf[4]);
     OLED_Clear();
-    OLED_DrawASCII(0, 10, buf);
+    OLED_DrawASCII(0, 0, buf);
 
-    /* 第二行: 换算电压, 如 "1.65V" */
+    /* 第二行: 换算电压, 如 "1.65V" (y=16 第二行, 顶部语义) */
     mv_to_str((uint16_t)((uint32_t)adc_value * 3300u / 4095u), buf);
     buf[4] = 'V'; buf[5] = '\0';
-    OLED_DrawASCII(0, 24, buf);
+    OLED_DrawASCII(0, 16, buf);
     OLED_Flush();
 
     HAL_Delay(500);

@@ -102,10 +102,10 @@ uint8_t Font_GetStrWidth(font_t *f, const char *str);
 // Get font height
 uint8_t Font_GetHeight(font_t *f);
 
-// Draw ASCII text
+// Draw ASCII text (y = top of text, y=0 = top of screen)
 uint16_t Font_DrawStrASCII(font_t *f, uint8_t x, uint8_t y, const char *str);
 
-// Draw UTF8 (Chinese) text
+// Draw UTF8 (Chinese) text (y = top of text, y=0 = top of screen)
 uint16_t Font_DrawStrUTF8(font_t *f, uint8_t x, uint8_t y, const char *str);
 
 

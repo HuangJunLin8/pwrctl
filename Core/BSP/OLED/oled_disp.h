@@ -72,10 +72,10 @@ void OLED_DrawRoundedFrame(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t r
 // Set current font
 void OLED_SetFont(const uint8_t *font_buf);
 
-// Draw ASCII text at (x, y)
+// Draw ASCII text at (x, y); y = top of text (y=0 = top of screen)
 void OLED_DrawASCII(uint8_t x, uint8_t y, const char *str);
 
-// Draw UTF8 text at (x, y)
+// Draw UTF8 text at (x, y); y = top of text (y=0 = top of screen)
 void OLED_DrawUTF8(uint8_t x, uint8_t y, const char *str);
 
 #endif // OLED_DISP_H

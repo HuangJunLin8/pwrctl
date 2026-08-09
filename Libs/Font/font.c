@@ -254,7 +254,7 @@ void Font_SetType(font_t *f, const uint8_t *font_buf)
  *
  * @param f    Font object
  * @param x    Start x coordinate
- * @param y    Start y coordinate (baseline)
+ * @param y    Start y coordinate (top of text; y=0 = top of screen)
  * @param str  ASCII string (null-terminated)
  * @return Total width drawn (pixels)
  */
@@ -269,7 +269,8 @@ uint16_t Font_DrawStrASCII(font_t *f, uint8_t x, uint8_t y, const char *str)
     sum = 0;
     s = str;
 
-    // Adjust baseline by ascent
+    // y 为文字顶部 (等价 u8g2 SetFontPosTop): 内部 target_y 先加 ascent,
+    // 经 font_decode_glyph 的 target_y -= (gh+gy) 后, 字形盒顶边正好落在 y 处
     y = (uint8_t)(y + f->font_info.ascent_A);
 
     while (*s != '\0') {
@@ -342,7 +343,7 @@ static uint16_t font_utf8_next(const char **s)
  *
  * @param f        Font object
  * @param x        Start x coordinate
- * @param y        Start y coordinate (baseline)
+ * @param y        Start y coordinate (top of text; y=0 = top of screen)
  * @param str      UTF8 string (null-terminated)
  * @return Total width drawn (pixels)
  */
@@ -357,7 +358,8 @@ uint16_t Font_DrawStrUTF8(font_t *f, uint8_t x, uint8_t y, const char *str)
     sum = 0;
     s = str;
 
-    // Adjust baseline by ascent
+    // y 为文字顶部 (等价 u8g2 SetFontPosTop): 内部 target_y 先加 ascent,
+    // 经 font_decode_glyph 的 target_y -= (gh+gy) 后, 字形盒顶边正好落在 y 处
     y = (uint8_t)(y + f->font_info.ascent_A);
 
     while (*s != '\0')
