@@ -24,8 +24,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "oled_disp.h"
-#include "oled_i2c.h"
+#include "SSD1306.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -164,13 +163,13 @@ int main(void)
     buf[0] = 'A'; buf[1] = 'D'; buf[2] = 'C'; buf[3] = ':'; buf[4] = '\0';
     u16_to_str(adc_value, &buf[4]);
     OLED_Clear();
-    OLED_DrawASCII(0, 0, buf);
+    OLED_DrawString(0, 0, buf);
 
     /* 第二行: 换算电压, 如 "1.65V" (y=16 第二行, 顶部语义) */
     mv_to_str((uint16_t)((uint32_t)adc_value * 3300u / 4095u), buf);
     buf[4] = 'V'; buf[5] = '\0';
-    OLED_DrawASCII(0, 16, buf);
-    OLED_Flush();
+    OLED_DrawString(0, 16, buf);
+    OLED_Update();
 
     HAL_Delay(500);
     /* USER CODE END WHILE */
