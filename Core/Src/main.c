@@ -102,7 +102,7 @@ int main(void)
   while (1)
   {
     OLED_Clear();
-    OLED_DrawASCII(0, 0, "Hello OLED!");
+    OLED_DrawASCII(0, 0, "Hello!");
     OLED_Flush();
     HAL_Delay(500);
 

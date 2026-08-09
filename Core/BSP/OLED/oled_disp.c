@@ -106,13 +106,13 @@ void OLED_Init(void)
 
 
     // 设置列地址映射
-    // A1: 左右镜像
-    oled_write_cmd(0xA1);
+    // A0: 不镜像 (原 A1 左右镜像, 取反后配合 C0 实现 180° 旋转)
+    oled_write_cmd(0xA0);
 
 
     // 设置COM扫描方向
-    // C8: 上下翻转
-    oled_write_cmd(0xC8);
+    // C0: 正常扫描 (原 C8 上下翻转, 取反后配合 A0 实现 180° 旋转)
+    oled_write_cmd(0xC0);
 
 
     // 设置COM引脚硬件配置
