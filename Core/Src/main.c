@@ -96,6 +96,7 @@ int main(void)
   MX_TIM3_Init();
   MX_TIM16_Init();
   /* USER CODE BEGIN 2 */
+  OLED_Init();
 
   // ADC校准
   HAL_ADCEx_Calibration_Start(&hadc);
@@ -116,6 +117,10 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+    OLED_Clear();
+    OLED_DrawASCII(0, 0, "Hello!");
+    OLED_Flush();
+    HAL_Delay(500);
 
     if(HAL_ADC_PollForConversion(&hadc,100)==HAL_OK)
     {

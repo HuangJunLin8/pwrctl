@@ -157,12 +157,12 @@ static int i2c_recover_bus(void)
 
 void OLED_I2C_Init(void)
 {
-    /* GPIO 已由 CubeMX 配置为开漏输出，只需释放总线 */
+    // 释放总线
     SCL_H();
     SDA_H();
     i2c_delay();
 
-    /* 恢复可能挂死的总线 */
+    // 恢复可能挂死的总线
     i2c_recover_bus();
 }
 
