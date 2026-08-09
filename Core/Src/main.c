@@ -104,7 +104,7 @@ int main(void)
     OLED_Clear();
     OLED_DrawASCII(0, 0, "Hello OLED!");
     OLED_Flush();
-    HAL_Delay(1000);
+    HAL_Delay(500);
 
     /* USER CODE END WHILE */
 

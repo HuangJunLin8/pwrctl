@@ -63,8 +63,6 @@ void OLED_Init(void)
 {
     OLED_I2C_Init();
 
-    uint8_t i;
-
     // 硬件复位
     oled_hardware_reset();
 
@@ -100,7 +98,9 @@ void OLED_Init(void)
 
 
     // 设置寻址模式
-    // 0x02: Page Addressing Mode
+    // 0x02: Page Addressing Mode（页寻址）
+    // 必须与下方 OLED_Flush 的逐页写列地址方式一致；
+    // SSD1315 对寻址模式执行严格，若用水平模式(0x00)接收页定位命令会花屏
     oled_write_cmd(0x20);
     oled_write_cmd(0x02);
 
@@ -156,7 +156,8 @@ void OLED_Init(void)
 
     // 清空显存缓冲区
     // SSD1315 64×32:
-    // 64列 × 4页 = 256字节
+    // 64列 × 4页 = 256字节 (i不能用 uint8 否则溢出)
+    uint32_t i;
     for(i = 0; i < sizeof(g_oled_fb); i++)
     {
         g_oled_fb[i] = 0x00;
@@ -174,46 +175,41 @@ void OLED_Init(void)
  */
 void OLED_Clear(void)
 {
-    uint8_t i;
+    uint32_t i;
     for (i = 0; i < sizeof(g_oled_fb); i++) {
         g_oled_fb[i] = 0x00;
     }
 }
 
 
-/**
- * Flush frame buffer to display via I2C
- *
- * Uses SSD1306 page addressing mode:
- *   Page 0: y = 0..7   (96 bytes)
- *   Page 1: y = 8..15  (96 bytes)
- *
- * Each page write sequence:
- *   1. Set page address  (0xB0 | page)
- *   2. Set column low    (0x00)
- *   3. Set column high   (0x10)
- *   4. Send page data    (96 bytes, ctrl = 0x40)
- */
+
+
 void OLED_Flush(void)
 {
     uint8_t page;
 
-    for (page = 0; page < OLED_PAGES; page++) {
+    for(page = 0; page < OLED_PAGES; page++)
+    {
+        // 设置页地址
+        oled_write_cmd(0xB0 | page);
 
-        // Set page address (0xB0 .. 0xB7)
-        oled_write_cmd((uint8_t)(0xB0 | page));
 
-        // Set column address: lower nibble = 0, upper nibble = 0
-        oled_write_cmd(0x00);
-        oled_write_cmd(0x10);
+        // SSD1315 64x32内部RAM偏移32列
+        // Column = 32
 
-        // Send 96 bytes of pixel data for this page
-        OLED_I2C_Send(OLED_I2C_ADDR, OLED_CTRL_DATA,
-                      &g_oled_fb[page * OLED_WIDTH],
-                      OLED_WIDTH);
+        oled_write_cmd(0x00 | (32 & 0x0F));   // 低4位
+        oled_write_cmd(0x10 | (32 >> 4));    // 高4位
+
+
+        // 发送一页64字节数据
+        OLED_I2C_Send(
+            OLED_I2C_ADDR,
+            OLED_CTRL_DATA,
+            &g_oled_fb[page * OLED_WIDTH],
+            OLED_WIDTH
+        );
     }
 }
-
 
 // ----------------------------------- Basic drawing functions --------------------------------------
 
