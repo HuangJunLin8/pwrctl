@@ -163,13 +163,13 @@ int main(void)
     buf[0] = 'A'; buf[1] = 'D'; buf[2] = 'C'; buf[3] = ':'; buf[4] = '\0';
     u16_to_str(adc_value, &buf[4]);
     OLED_Clear();
-    OLED_DrawString(0, 0, buf);
+    OLED_DrawASCII(0, 0, buf);
 
     /* 第二行: 换算电压, 如 "1.65V" (y=16 第二行, 顶部语义) */
     mv_to_str((uint16_t)((uint32_t)adc_value * 3300u / 4095u), buf);
     buf[4] = 'V'; buf[5] = '\0';
-    OLED_DrawString(0, 16, buf);
-    OLED_Update();
+    OLED_DrawASCII(0, 16, buf);
+    OLED_Flush();
 
     HAL_Delay(500);
     /* USER CODE END WHILE */
