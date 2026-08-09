@@ -61,6 +61,37 @@ void SystemClock_Config(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
+/**
+ * 无符号 16 位整数 -> 十进制字符串 (工程未启用 printf, 手动格式化)
+ */
+static void u16_to_str(uint16_t val, char *out)
+{
+    char tmp[6];
+    uint8_t i = 0, j = 0;
+
+    if (val == 0)
+        tmp[i++] = '0';
+    while (val > 0 && i < sizeof(tmp)) {
+        tmp[i++] = (char)('0' + (val % 10));
+        val /= 10;
+    }
+    while (i > 0)
+        out[j++] = tmp[--i];
+    out[j] = '\0';
+}
+
+/**
+ * 毫伏数(0~9999) -> "x.xx" 小数串, 用于显示电压
+ */
+static void mv_to_str(uint16_t mv, char *out)
+{
+    out[0] = (char)('0' + ((mv / 1000) % 10));
+    out[1] = '.';
+    out[2] = (char)('0' + ((mv / 100) % 10));
+    out[3] = (char)('0' + ((mv / 10) % 10));
+    out[4] = '\0';
+}
+
 /* USER CODE END 0 */
 
 /**
@@ -117,11 +148,9 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    OLED_Clear();
-    OLED_DrawASCII(0, 0, "Hello!");
-    OLED_Flush();
-    HAL_Delay(500);
+    char buf[16];
 
+    /* 读取 ADC 最新转换值 (连续转换) */
     if(HAL_ADC_PollForConversion(&hadc,100)==HAL_OK)
     {
       adc_value = HAL_ADC_GetValue(&hadc);
@@ -129,7 +158,19 @@ int main(void)
       adc_voltage = adc_value * 3.3f / 4095.0f;
     }
 
-    HAL_Delay(100);
+    /* 第一行: 原始 ADC 值, 如 "ADC:2048" */
+    buf[0] = 'A'; buf[1] = 'D'; buf[2] = 'C'; buf[3] = ':'; buf[4] = '\0';
+    u16_to_str(adc_value, &buf[4]);
+    OLED_Clear();
+    OLED_DrawASCII(0, 10, buf);
+
+    /* 第二行: 换算电压, 如 "1.65V" */
+    mv_to_str((uint16_t)((uint32_t)adc_value * 3300u / 4095u), buf);
+    buf[4] = 'V'; buf[5] = '\0';
+    OLED_DrawASCII(0, 24, buf);
+    OLED_Flush();
+
+    HAL_Delay(500);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
