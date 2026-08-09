@@ -37,6 +37,20 @@ add_executable(${CMAKE_PROJECT_NAME})
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
 
+# u8g2 图形库 (静态库, 只链接被实际引用的模块)
+file(GLOB U8G2_SRC
+        Libs/u8g2/core/*.c
+        Libs/u8g2/drawing/*.c
+        Libs/u8g2/driver/*.c
+        Libs/u8g2/font/*.c
+)
+
+add_library(u8g2 STATIC ${U8G2_SRC})
+
+target_include_directories(u8g2 PUBLIC
+        Libs/u8g2
+)
+
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined library search paths
@@ -45,12 +59,7 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
-    # OLED display driver
-    Core/BSP/OLED/oled_disp.c
-    Core/BSP/OLED/oled_i2c.c
-    # Font library
-    Libs/Font/font.c
-    Libs/Font/font_data.c
+    Core/BSP/OLED/SSD1306.c
 )
 
 # Add include paths
@@ -73,4 +82,5 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
     stm32cubemx
 
     # Add user defined libraries
+    u8g2
 )
