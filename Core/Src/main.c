@@ -149,29 +149,51 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    char buf[16];
 
-    /* 读取 ADC 最新转换值 (连续转换) */
-    if(HAL_ADC_PollForConversion(&hadc,100)==HAL_OK)
-    {
-      adc_value = HAL_ADC_GetValue(&hadc);
+    OLED_Clear();
 
-      adc_voltage = adc_value * 3.3f / 4095.0f;
+    if (HAL_GPIO_ReadPin(KEY1_GPIO_Port,KEY1_Pin) == GPIO_PIN_RESET) {
+      OLED_DrawASCII(0, 0, "KEY1");
     }
 
-    /* 第一行: 原始 ADC 值, 如 "ADC:2048" (y=0 顶部, 64×32 屏第一行) */
-    buf[0] = 'A'; buf[1] = 'D'; buf[2] = 'C'; buf[3] = ':'; buf[4] = '\0';
-    u16_to_str(adc_value, &buf[4]);
-    OLED_Clear();
-    OLED_DrawASCII(0, 0, buf);
 
-    /* 第二行: 换算电压, 如 "1.65V" (y=16 第二行, 顶部语义) */
-    mv_to_str((uint16_t)((uint32_t)adc_value * 3300u / 4095u), buf);
-    buf[4] = 'V'; buf[5] = '\0';
-    OLED_DrawASCII(0, 16, buf);
+    if (HAL_GPIO_ReadPin(KEY2_GPIO_Port,KEY2_Pin) == GPIO_PIN_RESET) {
+      OLED_DrawASCII(0, 10, "KEY2");
+    }
+
+
+    if (HAL_GPIO_ReadPin(KEY3_GPIO_Port,KEY3_Pin) == GPIO_PIN_RESET) {
+      OLED_DrawASCII(0, 20, "KEY3");
+    }
+
     OLED_Flush();
 
     HAL_Delay(500);
+
+
+    // char buf[16];
+    //
+    // /* 读取 ADC 最新转换值 (连续转换) */
+    // if(HAL_ADC_PollForConversion(&hadc,100)==HAL_OK)
+    // {
+    //   adc_value = HAL_ADC_GetValue(&hadc);
+    //
+    //   adc_voltage = adc_value * 3.3f / 4095.0f;
+    // }
+    //
+    // /* 第一行: 原始 ADC 值, 如 "ADC:2048" (y=0 顶部, 64×32 屏第一行) */
+    // buf[0] = 'A'; buf[1] = 'D'; buf[2] = 'C'; buf[3] = ':'; buf[4] = '\0';
+    // u16_to_str(adc_value, &buf[4]);
+    // OLED_Clear();
+    // OLED_DrawASCII(0, 0, buf);
+    //
+    // /* 第二行: 换算电压, 如 "1.65V" (y=16 第二行, 顶部语义) */
+    // mv_to_str((uint16_t)((uint32_t)adc_value * 3300u / 4095u), buf);
+    // buf[4] = 'V'; buf[5] = '\0';
+    // OLED_DrawASCII(0, 16, buf);
+    // OLED_Flush();
+    //
+    // HAL_Delay(500);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
