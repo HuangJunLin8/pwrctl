@@ -67,6 +67,10 @@ void delay_ms(uint32_t ms);
 #define PWM1_GPIO_Port GPIOA
 #define OUT_EN_Pin GPIO_PIN_7
 #define OUT_EN_GPIO_Port GPIOA
+#define KEY2_Pin GPIO_PIN_0
+#define KEY2_GPIO_Port GPIOB
+#define KEY3_Pin GPIO_PIN_1
+#define KEY3_GPIO_Port GPIOB
 #define KEY1_Pin GPIO_PIN_12
 #define KEY1_GPIO_Port GPIOA
 #define PMW2_Pin GPIO_PIN_4
