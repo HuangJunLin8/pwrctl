@@ -13,14 +13,70 @@
  * 延时: 基于 TIM17 (Prescaler=47, 1MHz 计数), 见 main.c delay_us
  */
 
+#include "i2c.h"
 #include "u8g2.h"
 #include "main.h"  /* delay_us / TIM17_Delay_Init 声明在 main.h */
 
 // -------------------- 底层: GPIO 与延时回调 --------------------
 
+// 硬件 I2C 字节回调
+uint8_t u8x8_byte_hw_i2c(u8x8_t *u8x8,
+                            uint8_t msg,
+                            uint8_t arg_int,
+                            void *arg_ptr)
+{
+    static uint8_t buffer[128];
+    static uint16_t buf_idx;
+
+    uint8_t *data;
+
+    switch(msg)
+    {
+        case U8X8_MSG_BYTE_SEND:
+            data = (uint8_t *)arg_ptr;
+            while(arg_int--)
+            {
+                if(buf_idx < sizeof(buffer))
+                {
+                    buffer[buf_idx++] = *data;
+                }
+                data++;
+            }
+            break;
+
+        case U8X8_MSG_BYTE_INIT:
+            break;
+
+        case U8X8_MSG_BYTE_SET_DC:
+            break;
+
+        case U8X8_MSG_BYTE_START_TRANSFER:
+            buf_idx = 0;
+            break;
+
+        case U8X8_MSG_BYTE_END_TRANSFER:
+            if(buf_idx)
+            {
+                HAL_I2C_Master_Transmit(
+                    &hi2c1,
+                    u8x8_GetI2CAddress(u8x8),
+                    buffer,
+                    buf_idx,
+                    100
+                );
+            }
+            break;
+
+        default:
+            return 0;
+    }
+
+    return 1;
+}
+
+
 /**
  * u8g2 软件 I2C 底层回调
- *
  * 实现复位脉冲 / I2C 时钟与数据引脚 / 各类延时
  */
 uint8_t u8x8_gpio_and_delay(u8x8_t *u8x8,
@@ -57,14 +113,6 @@ uint8_t u8x8_gpio_and_delay(u8x8_t *u8x8,
             HAL_GPIO_WritePin(OLED_RST_GPIO_Port, OLED_RST_Pin, arg_int);
             break;
 
-        case U8X8_MSG_GPIO_I2C_CLOCK:
-            HAL_GPIO_WritePin(OLED_SCL_GPIO_Port, OLED_SCL_Pin, arg_int);
-            break;
-
-        case U8X8_MSG_GPIO_I2C_DATA:
-            HAL_GPIO_WritePin(OLED_SDA_GPIO_Port, OLED_SDA_Pin, arg_int);
-            break;
-
         default:
             break;
     }
@@ -87,7 +135,7 @@ void OLED_Init(void)
     u8g2_Setup_ssd1306_i2c_64x32_1f_f(
         &canvasBuffer,
         U8G2_R2,   /* 屏幕旋转 180°, 若不想旋转改回 U8G2_R0 */
-        u8x8_byte_sw_i2c,
+        u8x8_byte_hw_i2c,
         u8x8_gpio_and_delay
     );
 
