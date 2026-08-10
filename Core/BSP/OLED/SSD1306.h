@@ -70,4 +70,11 @@ void OLED_DrawASCII(uint8_t x, uint8_t y, const char *str);
 // 绘制中文文字
 void OLED_DrawUTF8(uint8_t x, uint8_t y, const char *str);
 
+
+
+// ----------------------------------- 测试调试API --------------------------------------
+
+// 刷屏测试
+void OLED_TestFillLine(void);
+
 #endif // OLED_U8G2_SSD1306_H

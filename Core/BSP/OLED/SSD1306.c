@@ -343,3 +343,35 @@ void OLED_DrawUTF8(uint8_t x, uint8_t y, const char *str)
 {
     u8g2_DrawUTF8(&canvasBuffer, x, y, str);
 }
+
+
+
+// ----------------------------------- 测试调试API --------------------------------------
+void OLED_TestFillLine(void) {
+    uint8_t x;
+    uint8_t y;
+
+    OLED_Flush();
+
+    while(1) {
+
+        // 逐行填充白色
+        for(y = 0; y < 32; y++)
+        {
+            for(x = 0; x < 64; x++)
+            {
+                OLED_SetPixel(x, y, 1);
+            }
+            OLED_Flush();
+        }
+
+        // 逐行填充黑色
+        for(y = 0; y < 32; y++) {
+            for(x = 0; x < 64; x++)
+            {
+                OLED_SetPixel(x, y, 0);
+            }
+            OLED_Flush();
+        }
+    }
+}

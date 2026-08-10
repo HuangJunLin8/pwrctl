@@ -93,34 +93,7 @@ static void mv_to_str(uint16_t mv, char *out)
 }
 
 
-void OLED_TestFillLine(void) {
-  uint8_t x;
-  uint8_t y;
 
-  OLED_Flush();
-
-  while(1) {
-
-    // 逐行填充白色
-    for(y = 0; y < 32; y++)
-    {
-      for(x = 0; x < 64; x++)
-      {
-        OLED_SetPixel(x, y, 1);
-      }
-      OLED_Flush();
-    }
-
-    // 逐行填充黑色
-    for(y = 0; y < 32; y++) {
-      for(x = 0; x < 64; x++)
-      {
-        OLED_SetPixel(x, y, 0);
-      }
-      OLED_Flush();
-    }
-  }
-}
 
 /* USER CODE END 0 */
 
@@ -177,8 +150,6 @@ int main(void)
   HAL_TIM_PWM_Start(&htim16,TIM_CHANNEL_1);
 
 
-  OLED_TestFillLine();
-
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -207,7 +178,7 @@ int main(void)
     OLED_DrawASCII(0, 16, buf);
     OLED_Flush();
 
-    HAL_Delay(500);
+    HAL_Delay(50);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
