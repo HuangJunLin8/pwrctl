@@ -1,16 +1,13 @@
 /**
  * oled_disp.h -- SSD1306/SSD1315 OLED display driver
  *
- * Ported from OLED_IIC reference project (WS51F6240 / C51), adapted for STM32F030.
- *
  * Provides:
  *   - Frame buffer (OLED_WIDTH * OLED_PAGES bytes)
  *   - Pixel-level drawing API
  *   - Font string rendering (via font.c decoder)
  *
  * Supports:
- *   - SSD1306  (0.42" / 0.69" / 0.96" OLED)
- *   - SSD1315  (register-compatible with SSD1306)
+ *   - 0.42 OLED (SSD1306、SSD1315)
  */
 
 #ifndef OLED_DISP_H
@@ -27,55 +24,52 @@
 
 // ------------------------------ Control functions ---------------------------------
 
-// Initialize OLED: hardware reset, send init commands, clear frame buffer
+// 初始化
 void OLED_Init(void);
 
-// Flush frame buffer to display via I2C
+// 刷屏
 void OLED_Flush(void);
 
-// Clear frame buffer (fill with 0)
+// 清屏
 void OLED_Clear(void);
 
 
-// ---------------------------- Basic drawing functions -------------------------------
+// ---------------------------- 基本绘图函数 -------------------------------
 
-// Set/clear single pixel
+// 绘制单像素
 void OLED_SetPixel(uint8_t x, uint8_t y, uint8_t on);
 
-// Draw horizontal line segment (also used by font decoder)
+// 绘制水平线
 void OLED_DrawHLine(uint8_t x, uint8_t y, uint8_t len, uint8_t on);
 
-// Draw vertical line segment
+// 绘制垂直线段
 void OLED_DrawVLine(uint8_t x, uint8_t y, uint8_t len, uint8_t on);
 
-// Draw filled rectangle
+// 绘制填充矩形
 void OLED_FillRect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t on);
 
-// Draw 1-pixel rectangle frame
+// 绘制一像素矩形框
 void OLED_DrawFrame(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t on);
 
 
-// ---------------------------- Advanced drawing functions -------------------------------
+// ---------------------------- 高级绘图函数 -------------------------------
 
-// Draw arbitrary line (Bresenham algorithm)
+// 绘制任意角度线段 (Bresenham)
 void OLED_DrawLine(uint8_t x0, uint8_t y0, uint8_t x1, uint8_t y1, uint8_t on);
 
-// Draw filled rounded rectangle
+// 绘制填充圆角矩形
 void OLED_DrawRoundedBox(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t r, uint8_t on);
 
-// Draw rounded rectangle frame
+// 绘制圆角矩形框
 void OLED_DrawRoundedFrame(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t r, uint8_t on);
 
-
-// ---------------------------- Text display -------------------------------
-
-// Set current font
+// 设置全局字体
 void OLED_SetFont(const uint8_t *font_buf);
 
-// Draw ASCII text at (x, y); y = top of text (y=0 = top of screen)
+// 绘制英文文字
 void OLED_DrawASCII(uint8_t x, uint8_t y, const char *str);
 
-// Draw UTF8 text at (x, y); y = top of text (y=0 = top of screen)
+// 绘制中文文字
 void OLED_DrawUTF8(uint8_t x, uint8_t y, const char *str);
 
 #endif // OLED_DISP_H
