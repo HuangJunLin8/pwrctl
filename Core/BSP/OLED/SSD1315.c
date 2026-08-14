@@ -14,7 +14,7 @@
  */
 
 #include "SSD1315.h"
-#include "i2c.h"
+#include "OLED_i2c.h"
 #include "main.h"
 
 // -------------------- Frame buffer --------------------
