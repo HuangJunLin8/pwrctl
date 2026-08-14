@@ -1,15 +1,16 @@
 /**
- * oled_disp.c -- SSD1306/SSD1315 OLED display driver implementation
+ * oled_disp.c -- SSD1315 OLED 64x32 OLED 显示驱动实现
  *
- * Ported from OLED_IIC reference project (WS51F6240 / C51), adapted for STM32F030.
+ * 架构:
+ *   软件 I2C (bit-bang) → 全帧缓冲 (64x32 / 8 = 256 字节)
+ *   所有绘制先写入缓冲, OLED_Flush() 送屏
  *
- * Architecture:
- *   Frame buffer -> OLED_Flush() -> I2C (HAL) -> SSD1306/SSD1315
+ * 硬件引脚 (GPIOB):
+ *   PB5 = OLED_RST (推挽输出, 低有效复位)
+ *   PB6 = OLED_SCL (开漏输出)
+ *   PB7 = OLED_SDA (开漏输出)
  *
- * Frame buffer layout (SSD1306 page addressing mode):
- *   g_oled_fb[page * OLED_WIDTH + col] represents 8 vertical pixels on page 'page', column 'col'
- *   Each byte's bit 0 (LSB) corresponds to the top pixel within the page
- *   Pixel (x, y) -> byte index = (y / 8) * OLED_WIDTH + x, bit = y % 8
+ * 延时: 基于 TIM17 (Prescaler=47, 1MHz 计数), 见 main.c delay_us
  */
 
 #include "SSD1315.h"
@@ -18,10 +19,10 @@
 
 // -------------------- Frame buffer --------------------
 
-// Frame buffer: OLED_WIDTH * OLED_PAGES bytes (e.g. 96 * 2 = 192 bytes)
+// OLED 缓冲区
 static uint8_t g_oled_fb[OLED_WIDTH * OLED_PAGES];
 
-// Current font instance
+// 全局字体句柄
 static font_t g_font;
 
 // -------------------- Internal helpers --------------------
@@ -53,11 +54,13 @@ static void oled_hardware_reset(void)
     HAL_Delay(10);
 }
 
-// -------------------- Public API --------------------
+
+// -------------------- 控制函数 --------------------
 
 /**
- * Initialize OLED: hardware reset, send SSD1315 init sequence,
- * clear frame buffer, and set default font.
+ * 初始化 OLED 并复位屏幕
+ *
+ * setup 指定 SSD1306 64x32 全帧缓冲, 旋转 180°, 软件 I2C 收发
  */
 void OLED_Init(void)
 {
@@ -66,36 +69,29 @@ void OLED_Init(void)
     // 硬件复位
     oled_hardware_reset();
 
-
     // 关闭显示
     oled_write_cmd(0xAE);
-
 
     // 设置显示时钟分频和振荡频率
     oled_write_cmd(0xD5);
     oled_write_cmd(0x80);
-
 
     // SSD1315 0.49寸 64×32 OLED
     // 设置复用率，32行COM输出
     oled_write_cmd(0xA8);
     oled_write_cmd(0x1F);
 
-
     // 设置显示偏移
     oled_write_cmd(0xD3);
     oled_write_cmd(0x00);
 
-
     // 设置起始显示行
     oled_write_cmd(0x40);
-
 
     // 开启电荷泵
     // 3.3V供电时需要开启
     oled_write_cmd(0x8D);
     oled_write_cmd(0x14);
-
 
     // 设置寻址模式
     // 0x02: Page Addressing Mode（页寻址）
@@ -104,55 +100,44 @@ void OLED_Init(void)
     oled_write_cmd(0x20);
     oled_write_cmd(0x02);
 
-
     // 设置列地址映射
     // A0: 不镜像 (原 A1 左右镜像, 取反后配合 C0 实现 180° 旋转)
     oled_write_cmd(0xA0);
-
 
     // 设置COM扫描方向
     // C0: 正常扫描 (原 C8 上下翻转, 取反后配合 A0 实现 180° 旋转)
     oled_write_cmd(0xC0);
 
-
     // 设置COM引脚硬件配置
     oled_write_cmd(0xDA);
     oled_write_cmd(0x12);
-
 
     // 设置显示对比度
     // 数值越大亮度越高
     oled_write_cmd(0x81);
     oled_write_cmd(0xCF);
 
-
     // 设置预充电周期
     oled_write_cmd(0xD9);
     oled_write_cmd(0x22);
-
 
     // 设置VCOMH电压等级
     oled_write_cmd(0xDB);
     oled_write_cmd(0x00);
 
-
     // 关闭滚动功能
     oled_write_cmd(0x2E);
-
 
     // 显示内容跟随显存RAM
     // 不使用全亮模式
     oled_write_cmd(0xA4);
 
-
     // 正常显示
     // 不反色
     oled_write_cmd(0xA6);
 
-
     // 开启显示
     oled_write_cmd(0xAF);
-
 
     // 清空显存缓冲区
     // SSD1315 64×32:
@@ -163,7 +148,6 @@ void OLED_Init(void)
         g_oled_fb[i] = 0x00;
     }
 
-
     // 初始化默认字体
     Font_Init(&g_font);
     Font_SetType(&g_font, FONT_wqi8);
@@ -171,7 +155,7 @@ void OLED_Init(void)
 
 
 /**
- * Clear frame buffer (fill all bytes with 0)
+ * 清空显示缓冲 (需再调用 OLED_Flush 才生效)
  */
 void OLED_Clear(void)
 {
@@ -182,8 +166,9 @@ void OLED_Clear(void)
 }
 
 
-
-
+/**
+ * 将显示缓冲内容刷到屏幕
+ */
 void OLED_Flush(void)
 {
     uint8_t page;
@@ -211,14 +196,14 @@ void OLED_Flush(void)
     }
 }
 
-// ----------------------------------- Basic drawing functions --------------------------------------
+// ----------------------------------- 基本绘图函数 --------------------------------------
 
 /**
- * Set or clear a single pixel in the frame buffer
+ * 设置/清除单个像素
  *
- * @param x   x coordinate (0 .. OLED_WIDTH-1)
- * @param y   y coordinate (0 .. OLED_HEIGHT-1)
- * @param on  1 = set (white), 0 = clear (black)
+ * @param x   x 坐标 (0-63)
+ * @param y   y 坐标 (0-31)
+ * @param on  1=点亮, 0=熄灭
  */
 void OLED_SetPixel(uint8_t x, uint8_t y, uint8_t on)
 {
@@ -240,12 +225,12 @@ void OLED_SetPixel(uint8_t x, uint8_t y, uint8_t on)
 
 
 /**
- * Draw a horizontal line segment (also used by font decoder)
+ * 绘制水平线段
  *
- * @param x   start x coordinate
- * @param y   y coordinate
- * @param len length in pixels
- * @param on  1 = set, 0 = clear
+ * @param x   起始 x 坐标
+ * @param y   起始 y 坐标
+ * @param len 像素长度
+ * @param on  1=点亮, 0=熄灭
  */
 void OLED_DrawHLine(uint8_t x, uint8_t y, uint8_t len, uint8_t on)
 {
@@ -257,12 +242,12 @@ void OLED_DrawHLine(uint8_t x, uint8_t y, uint8_t len, uint8_t on)
 
 
 /**
- * Draw a vertical line segment
+ * 绘制垂直线段
  *
- * @param x   x coordinate
- * @param y   start y coordinate
- * @param len length in pixels
- * @param on  1 = set, 0 = clear
+ * @param x   起始 x 坐标
+ * @param y   起始 y 坐标
+ * @param len 像素长度
+ * @param on  1=点亮, 0=熄灭
  */
 void OLED_DrawVLine(uint8_t x, uint8_t y, uint8_t len, uint8_t on)
 {
@@ -275,13 +260,13 @@ void OLED_DrawVLine(uint8_t x, uint8_t y, uint8_t len, uint8_t on)
 
 
 /**
- * Draw a filled rectangle
+ * 绘制填充矩形区域
  *
- * @param x   top-left x
- * @param y   top-left y
- * @param w   width in pixels
- * @param h   height in pixels
- * @param on  1 = set, 0 = clear
+ * @param x   左上角 x 坐标
+ * @param y   左上角 y 坐标
+ * @param w   矩形宽度
+ * @param h   矩形高度
+ * @param on  1=点亮, 0=熄灭
  */
 void OLED_FillRect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t on)
 {
@@ -294,13 +279,13 @@ void OLED_FillRect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t on)
 
 
 /**
- * Draw a 1-pixel-wide rectangle frame
+ * 绘制矩形边框 (1 像素宽)
  *
- * @param x   top-left x
- * @param y   top-left y
- * @param w   width in pixels
- * @param h   height in pixels
- * @param on  1 = set, 0 = clear
+ * @param x   左上角 x 坐标
+ * @param y   左上角 y 坐标
+ * @param w   矩形宽度
+ * @param h   矩形高度
+ * @param on  1=点亮, 0=熄灭
  */
 void OLED_DrawFrame(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t on)
 {
@@ -317,16 +302,16 @@ void OLED_DrawFrame(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t on)
 }
 
 
-// ----------------------------------- Advanced drawing functions --------------------------------------
+// ----------------------------------- 高级绘图函数 --------------------------------------
 
 /**
- * Draw a line between two points (Bresenham algorithm)
+ * 绘制任意角度线段 (Bresenham算法, 由 u8g2 实现)
  *
- * @param x0  start x
- * @param y0  start y
- * @param x1  end x
- * @param y1  end y
- * @param on  1 = set, 0 = clear
+ * @param x0  起始 x 坐标
+ * @param y0  起始 y 坐标
+ * @param x1  结束 x 坐标
+ * @param y1  结束 y 坐标
+ * @param on  1=点亮, 0=熄灭
  */
 void OLED_DrawLine(uint8_t x0, uint8_t y0, uint8_t x1, uint8_t y1, uint8_t on)
 {
@@ -362,17 +347,7 @@ void OLED_DrawLine(uint8_t x0, uint8_t y0, uint8_t x1, uint8_t y1, uint8_t on)
 }
 
 
-// ---------------------- Rounded filled rectangle -------------------------
-
-/**
- * Draw a filled quarter-circle corner
- *
- * @param cx       corner arc center x
- * @param cy       corner arc center y
- * @param r        corner radius
- * @param quadrant 0 = top-left, 1 = top-right, 2 = bottom-left, 3 = bottom-right
- * @param on       1 = set, 0 = clear
- */
+// 绘制填充四个圆角
 static void OLED_DrawCornerFill(uint8_t cx, uint8_t cy, uint8_t r, uint8_t quadrant, uint8_t on)
 {
     int16_t x = 0, y = (int16_t)r, d = 3 - ((int16_t)r << 1);
@@ -415,7 +390,14 @@ static void OLED_DrawCornerFill(uint8_t cx, uint8_t cy, uint8_t r, uint8_t quadr
 
 
 /**
- * Draw a filled rounded rectangle
+ * 绘制填充圆角矩形
+ *
+ * @param x   左上角 x 坐标
+ * @param y   左上角 y 坐标
+ * @param w   矩形宽度
+ * @param h   矩形高度
+ * @param r   圆角半径
+ * @param on  1=点亮, 0=熄灭
  */
 void OLED_DrawRoundedBox(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t r, uint8_t on)
 {
@@ -442,11 +424,7 @@ void OLED_DrawRoundedBox(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t r, 
 }
 
 
-// ---------------------- Rounded rectangle frame -------------------------
-
-/**
- * Draw a quarter-circle arc (Bresenham circle algorithm)
- */
+// 绘制四个圆角边
 static void OLED_DrawCornerArc(uint8_t cx, uint8_t cy, uint8_t r, uint8_t quadrant, uint8_t on)
 {
     int16_t x = 0;
@@ -491,7 +469,14 @@ static void OLED_DrawCornerArc(uint8_t cx, uint8_t cy, uint8_t r, uint8_t quadra
 
 
 /**
- * Draw a rounded rectangle frame (1 pixel wide outline)
+ * 绘制圆角矩形框
+ *
+ * @param x   左上角 x 坐标
+ * @param y   左上角 y 坐标
+ * @param w   矩形宽度
+ * @param h   矩形高度
+ * @param r   圆角半径
+ * @param on  1=点亮, 0=熄灭
  */
 void OLED_DrawRoundedFrame(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t r, uint8_t on)
 {
@@ -521,13 +506,12 @@ void OLED_DrawRoundedFrame(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t r
 }
 
 
-// ---------------------- Text display -------------------------
-
+// ---------------------- 文字显示 -------------------------
 
 /**
- * Set the current font for text rendering
+ * 设置 OLED 当前字体
  *
- * @param font_buf Pointer to compiled font data (e.g. FONT_Terminus_14)
+ * @param font_buf u8g2 字体数据指针, 如 u8g2_font_6x10_tf
  */
 void OLED_SetFont(const uint8_t *font_buf)
 {
@@ -536,11 +520,11 @@ void OLED_SetFont(const uint8_t *font_buf)
 
 
 /**
- * Draw an ASCII string at the specified position
+ * 绘制英文字符串
  *
- * @param x   start x coordinate (0 = left)
- * @param y   start y coordinate (top of text; y=0 = top of screen)
- * @param str null-terminated ASCII string
+ * @param x    起始 x 坐标
+ * @param y    起始 y 坐标
+ * @param str  字符串内容
  */
 void OLED_DrawASCII(uint8_t x, uint8_t y, const char *str)
 {
@@ -549,16 +533,47 @@ void OLED_DrawASCII(uint8_t x, uint8_t y, const char *str)
 
 
 /**
- * Draw a UTF8-encoded string at the specified position
+ * 绘制中文 (UTF-8) 字符串
  *
- * Supports ASCII (1 byte), 2-byte and 3-byte UTF8 sequences.
- * Requires font data with Unicode glyph lookup table.
- *
- * @param x   start x coordinate (0 = left)
- * @param y   start y coordinate (top of text; y=0 = top of screen)
- * @param str null-terminated UTF8 string
+ * @param x    起始 x 坐标
+ * @param y    起始 y 坐标
+ * @param str  字符串内容
  */
 void OLED_DrawUTF8(uint8_t x, uint8_t y, const char *str)
 {
     Font_DrawStrUTF8(&g_font, x, y, str);
+}
+
+
+
+
+
+// ----------------------------------- 测试调试API --------------------------------------
+void OLED_TestFillLine(void) {
+    uint8_t x;
+    uint8_t y;
+
+    OLED_Flush();
+
+    while(1) {
+
+        // 逐行填充白色
+        for(y = 0; y < 32; y++)
+        {
+            for(x = 0; x < 64; x++)
+            {
+                OLED_SetPixel(x, y, 1);
+            }
+            OLED_Flush();
+        }
+
+        // 逐行填充黑色
+        for(y = 0; y < 32; y++) {
+            for(x = 0; x < 64; x++)
+            {
+                OLED_SetPixel(x, y, 0);
+            }
+            OLED_Flush();
+        }
+    }
 }

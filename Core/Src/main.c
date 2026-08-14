@@ -265,6 +265,8 @@ int main(void)
   // 启动 PWM 输出
   HAL_TIM_PWM_Start(&htim3,TIM_CHANNEL_1);
   HAL_TIM_PWM_Start(&htim16,TIM_CHANNEL_1);
+
+  OLED_TestFillLine();
   /* USER CODE END 2 */
 
   /* Infinite loop */
