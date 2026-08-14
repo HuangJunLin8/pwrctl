@@ -1,188 +1,51 @@
 /**
- * oled_i2c.c -- SSD1306/SSD1315 软件 I2C 驱动实现
+ * oled_i2c.h -- SSD1315  硬件 I2C 驱动实现
  */
 
 #include "OLED_i2c.h"
+#include "i2c.h"
 
-// ===================== 开漏 GPIO 操作宏 =====================
-// 开漏模式下: SET = 释放(高阻, 外部上拉拉高), RESET = 拉低
-#define SCL_H()   HAL_GPIO_WritePin(OLED_SCL_GPIO_Port, OLED_SCL_Pin, GPIO_PIN_SET)
-#define SCL_L()   HAL_GPIO_WritePin(OLED_SCL_GPIO_Port, OLED_SCL_Pin, GPIO_PIN_RESET)
-#define SDA_H()   HAL_GPIO_WritePin(OLED_SDA_GPIO_Port, OLED_SDA_Pin, GPIO_PIN_SET)
-#define SDA_L()   HAL_GPIO_WritePin(OLED_SDA_GPIO_Port, OLED_SDA_Pin, GPIO_PIN_RESET)
-#define SDA_RD()  HAL_GPIO_ReadPin(OLED_SDA_GPIO_Port, OLED_SDA_Pin)
+// HAL 传输超时 (ms)
+#define OLED_I2C_TIMEOUT   100
 
-// ===================== 延时 =====================
+// 单次最大发送字节数 = 1 控制字节 + 255 数据字节 (len 为 uint8_t)
+#define OLED_I2C_TX_MAX    (1 + 255)
 
-/**
- * I2C 半周期延时 (~5us, 对应 ~100kHz SCL).
+// 发送缓冲: 把控制字节和数据合并成一次硬件 I2C 传输
+static uint8_t s_tx_buf[OLED_I2C_TX_MAX];
+
+
+
+/*
+ * 通过 I2C 向 OLED 发送数据 (含控制字节前缀)
+ *
+ * 发送序列: START -> DevAddr(W) -> ACK -> CtrlByte -> Data -> ACK -> STOP
+ *
+ * @param device_addr  I2C 8-bit 地址 (如 OLED_I2C_ADDR = 0x78)
+ * @param ctrl_byte    0x00 = 命令, 0x40 = 数据
+ * @param buf          数据缓冲区
+ * @param len          数据长度 (字节)
+ * @return 0 = 成功, 非 0 = 失败
  */
-static inline void i2c_delay(void)
-{
-    delay_us(5);
-}
-
-// ===================== I2C 位操作原语 =====================
-
-/**
- * START 条件: SCL 高时 SDA 从高→低
- */
-static void i2c_start(void)
-{
-    SDA_H();
-    i2c_delay();
-    SCL_H();
-    i2c_delay();
-    SDA_L();      // SDA 下降沿 = START
-    i2c_delay();
-    SCL_L();      // 占用总线
-    i2c_delay();
-}
-
-/**
- * STOP 条件: SCL 高时 SDA 从低→高
- */
-static void i2c_stop(void)
-{
-    SDA_L();
-    i2c_delay();
-    SCL_H();
-    i2c_delay();
-    SDA_H();      // SDA 上升沿 = STOP
-    i2c_delay();
-}
-
-/**
- * 发送 1 bit (MSB 优先)
- */
-static void i2c_write_bit(uint8_t val)
-{
-    if (val) SDA_H(); else SDA_L();
-    i2c_delay();
-
-    SCL_H();      // 从机采样
-    i2c_delay();
-
-    SCL_L();      // 准备下一位
-    i2c_delay();
-}
-
-/**
- * 读取 ACK: 0=ACK, 1=NACK
- */
-static uint8_t i2c_read_ack(void)
-{
-    uint8_t ack;
-
-    SDA_H();      // 释放 SDA (开漏高阻, 从机可拉低)
-    i2c_delay();
-
-    SCL_H();      // 从机驱动 SDA
-    i2c_delay();
-
-    ack = (uint8_t)SDA_RD();  // 0=ACK, 1=NACK
-
-    SCL_L();
-    i2c_delay();
-
-    return ack;
-}
-
-/**
- * 发送 1 字节 + 读 ACK
- * @return 0=ACK, 1=NACK
- */
-static uint8_t i2c_write_byte(uint8_t data)
-{
-    uint8_t i;
-    for (i = 0; i < 8; i++) {
-        i2c_write_bit((data & 0x80) ? 1 : 0);
-        data <<= 1;
-    }
-    return i2c_read_ack();
-}
-
-/**
- * I2C 总线恢复: 最多 9 个 SCL 脉冲 + STOP
- */
-static int i2c_recover_bus(void)
-{
-    uint32_t i;
-
-    SDA_H();
-    for (i = 0; i < 9; i++) {
-        SCL_L();
-        i2c_delay();
-        SCL_H();
-        i2c_delay();
-    }
-
-    // STOP
-    SDA_L();
-    i2c_delay();
-    SCL_H();
-    i2c_delay();
-    SDA_H();
-    i2c_delay();
-
-    return 0;
-}
-
-// ===================== 公开 API =====================
-
-void OLED_I2C_Init(void)
-{
-    // 释放总线
-    SCL_H();
-    SDA_H();
-    i2c_delay();
-
-    // 恢复可能挂死的总线
-    i2c_recover_bus();
-}
-
-int OLED_I2C_Probe(uint8_t addr_7bit)
-{
-    uint8_t ack;
-
-    i2c_start();
-
-    ack = i2c_write_byte(addr_7bit << 1);
-
-    i2c_stop();
-
-    return (ack == 0) ? 0 : 3;  // 0=找到, 3=超时(兼容原 HAL_TIMEOUT)
-}
-
 uint8_t OLED_I2C_Send(uint8_t device_addr,
                       uint8_t ctrl_byte,
                       uint8_t *buf,
                       uint8_t len)
 {
     uint8_t i;
+    uint8_t tx_len;
 
-    i2c_start();
-
-    /* 设备地址 (写方向) */
-    if (i2c_write_byte(device_addr & 0xFE) != 0) {
-        i2c_stop();
-        return 1;
-    }
-
-    /* 控制字节 */
-    if (i2c_write_byte(ctrl_byte) != 0) {
-        i2c_stop();
-        return 1;
-    }
-
-    /* 数据 */
+    // 控制字节 + 数据合并为单个 buffer, 一次硬件传输完成整个写序列
+    s_tx_buf[0] = ctrl_byte;
     for (i = 0; i < len; i++) {
-        if (i2c_write_byte(buf[i]) != 0) {
-            i2c_stop();
-            return 1;
-        }
+        s_tx_buf[1 + i] = buf[i];
     }
+    tx_len = (uint8_t)(1 + len);
 
-    i2c_stop();
-    return 0;
+    if (HAL_I2C_Master_Transmit(&hi2c1, (uint16_t)device_addr,
+                                s_tx_buf, tx_len, OLED_I2C_TIMEOUT) != HAL_OK)
+    {
+        return 1;   // 失败
+    }
+    return 0;       // 成功
 }

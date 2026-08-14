@@ -64,7 +64,6 @@ static void oled_hardware_reset(void)
  */
 void OLED_Init(void)
 {
-    OLED_I2C_Init();
 
     // 硬件复位
     oled_hardware_reset();

@@ -1,16 +1,5 @@
 /**
- * oled_i2c.h -- SSD1306/SSD1315 软件 I2C 驱动 (STM32F030, GPIO bit-bang)
- *
- * CubeMX 已关闭硬件 I2C1, PB6/PB7 配置为普通 GPIO。
- * 本驱动用 GPIO 位操作实现标准 I2C 协议:
- *   START -> DevAddr(W) -> ACK -> CtrlByte -> ACK -> Data[0..N-1] -> ACK -> STOP
- *
- * 引脚映射 (CubeMX 配置, OLED_I2C_Init 会重设为开漏):
- *   PB6 = SCL
- *   PB7 = SDA
- *   PB5 = OLED_RST (GPIO 推挽输出, 由 oled_disp.c 控制)
- *
- * 时序: ~100kHz I2C, 使用 NOP 循环粗延时 (STM32F030 无 DWT)
+* oled_i2c.h -- SSD1315  硬件 I2C 驱动实现
  */
 
 #ifndef OLED_I2C_H
@@ -33,23 +22,6 @@ extern "C" {
 
 
 // ===================== 函数声明 =====================
-
-/**
- * 初始化软件 I2C 接口。
- * CubeMX 已将 PB6(SCL)/PB7(SDA) 配置为开漏输出,
- * 本函数释放总线 (SCL=1, SDA=1) 并尝试恢复挂死状态。
- */
-void OLED_I2C_Init(void);
-
-/**
- * 探测 7-bit I2C 地址 — 检查是否有设备应答。
- *
- * 发送: START -> DevAddr(W) -> 等待 ACK -> STOP
- *
- * @param addr_7bit  8-bit I2C 地址 (7-bit << 1, 如 0x78)
- * @return 0 = 设备应答 (ACK), 非 0 = 无应答
- */
-int OLED_I2C_Probe(uint8_t addr_7bit);
 
 /**
  * 通过 I2C 向 OLED 发送数据 (含控制字节前缀)。
