@@ -47,8 +47,8 @@
 #define INA199_GAIN         50.0f
 #define SHUNT_RESISTOR      0.001f
 
-// 输出电压分压比 (47k+10k)/10k = 5.7
-#define VOLTAGE_DIVIDER     5.7f
+// 输出电压分压比 (47k+10k)/10k 标称 5.7, 实测校准为 5.67
+#define VOLTAGE_DIVIDER     5.67f
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
