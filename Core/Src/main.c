@@ -39,19 +39,15 @@
 // ADC采样次数
 #define ADC_SAMPLE_COUNT    32
 
-// ADC参考电压，单位mV
-#define ADC_VREF_MV         3300
+// ADC参数
+#define ADC_VREF            3.3f
+#define ADC_RESOLUTION      4095.0f
 
-// ADC满量程
-#define ADC_MAX_VALUE       4095
+// INA199A1
+#define INA199_GAIN         50.0f
 
-// INA199A1增益
-#define INA199_GAIN         50
-
-// 采样电阻：1mΩ
-// 单位：mΩ
-#define SHUNT_RESISTOR_MOHM  1
-
+// 采样电阻 Ω
+#define SHUNT_RESISTOR      0.001f
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -66,10 +62,18 @@
 uint16_t adc_value = 0;          // 当前ADC值
 uint16_t adc_average = 0;        // ADC平均值
 uint16_t adc_max = 0;            // ADC最大值
+uint16_t adc_min = 0;            // ADC最小值
 
-float adc_voltage = 0.0f;        // 当前ADC电压
+float adc_voltage = 0.0f;        // ADC电压
+
 float current_average = 0.0f;    // 平均电流
-float current_peak = 0.0f;       // 峰值电流
+float current_peak = 0.0f;       // 最大采样电流
+float current_min = 0.0f;        // 最小采样电流
+float current_ripple = 0.0f;     // 电流纹波
+
+float current_display = 0.0f;    // OLED显示电流
+
+uint8_t current_filter_init = 0;
 
 /* USER CODE END PV */
 
@@ -82,58 +86,49 @@ void SystemClock_Config(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
-/**
- * 无符号16位整数 -> 十进制字符串
- *
- * 例如：
- * 1234 -> "1234"
- */
-static void u16_to_str(uint16_t val, char *out)
+
+static void u16_to_str(uint16_t val,char *out)
 {
-    char tmp[6];
-    uint8_t i = 0;
-    uint8_t j = 0;
+  char tmp[6];
+  uint8_t i=0;
+  uint8_t j=0;
 
-    if (val == 0)
-        tmp[i++] = '0';
+  if(val==0)
+  {
+    out[0]='0';
+    out[1]='\0';
+    return;
+  }
 
-    while (val > 0 && i < sizeof(tmp))
-    {
-        tmp[i++] = (char)('0' + (val % 10));
-        val /= 10;
-    }
+  while(val>0)
+  {
+    tmp[i++]='0'+val%10;
+    val/=10;
+  }
 
-    while (i > 0)
-        out[j++] = tmp[--i];
+  while(i)
+  {
+    out[j++]=tmp[--i];
+  }
 
-    out[j] = '\0';
+  out[j]='\0';
 }
 
-
-/**
- * 电流值 -> "x.xx" 小数串
- *
- * 例如：
- * 4.58 -> "4.58"
- */
-static void current_to_str(float current, char *out)
+static void current_to_str(float current,char *out)
 {
-    uint16_t value;
+  uint16_t value;
+  value=(uint16_t)(current*100.0f+0.5f);
 
-    if (current < 0.0f)
-        current = 0.0f;
-
-    if (current > 99.99f)
-        current = 99.99f;
-
-    value = (uint16_t)(current * 100.0f + 0.5f);
-
-    out[0] = (char)('0' + ((value / 100) % 10));
-    out[1] = '.';
-    out[2] = (char)('0' + ((value / 10) % 10));
-    out[3] = (char)('0' + (value % 10));
-    out[4] = '\0';
+  out[0]='I';
+  out[1]=':';
+  out[2]='0'+value/100;
+  out[3]='.';
+  out[4]='0'+(value/10)%10;
+  out[5]='0'+value%10;
+  out[6]='A';
+  out[7]='\0';
 }
+
 
 
 /**
@@ -145,60 +140,79 @@ static void current_to_str(float current, char *out)
  */
 static void ADC_Current_Sample(void)
 {
-    uint32_t sum = 0;
-    uint16_t max_value = 0;
+  uint32_t sum = 0;
 
-    for (uint16_t i = 0; i < ADC_SAMPLE_COUNT; i++)
+  uint16_t max_value = 0;
+  uint16_t min_value = 4095;
+
+
+  for(uint16_t i = 0; i < ADC_SAMPLE_COUNT; i++)
+  {
+    if(HAL_ADC_PollForConversion(&hadc,100)==HAL_OK)
     {
-        if (HAL_ADC_PollForConversion(&hadc, 100) == HAL_OK)
-        {
-            uint16_t value = HAL_ADC_GetValue(&hadc);
+      uint16_t value = HAL_ADC_GetValue(&hadc);
 
-            sum += value;
+      sum += value;
 
-            if (value > max_value)
-            {
-                max_value = value;
-            }
+      if(value > max_value)
+        max_value = value;
 
-            // 保存最近一次ADC值
-            adc_value = value;
-        }
+      if(value < min_value)
+        min_value = value;
+
+      adc_value = value;
     }
+  }
 
-    adc_average = (uint16_t)(sum / ADC_SAMPLE_COUNT);
-    adc_max = max_value;
+  adc_average = sum / ADC_SAMPLE_COUNT;
+  adc_max = max_value;
+  adc_min = min_value;
 
-    // 平均ADC电压
-    adc_voltage =
-            (float)adc_average * 3.3f / 4095.0f;
+  // ADC电压
+  adc_voltage = adc_average * ADC_VREF / ADC_RESOLUTION;
 
-    /*
-     * INA199A1：
-     *
-     * Vout = I × Rshunt × Gain
-     *
-     * Rshunt = 0.001Ω
-     * Gain   = 50
-     *
-     * Vout = I × 0.001 × 50
-     * Vout = I × 0.05
-     *
-     * 因此：
-     *
-     * I = Vout / 0.05
-     * I = Vout × 20
-     */
-    current_average = adc_voltage * 20.0f;
+  // 平均电流
+  current_average = adc_voltage / (INA199_GAIN * SHUNT_RESISTOR);
 
+  // 最大采样电流
+  current_peak =adc_max * ADC_VREF / ADC_RESOLUTION / (INA199_GAIN * SHUNT_RESISTOR);
 
-    // ADC最大值对应的峰值电流
-    float peak_voltage =
-            (float)adc_max * 3.3f / 4095.0f;
+  // 最小采样电流
+  current_min = adc_min * ADC_VREF / ADC_RESOLUTION /(INA199_GAIN * SHUNT_RESISTOR);
 
-    current_peak = peak_voltage * 20.0f;
+  // 电流纹波
+  current_ripple = current_peak - current_min;
 }
 
+
+/**
+ * 电流一阶低通滤波
+ *
+ * alpha 越大：
+ *   响应越快，但波动越明显
+ *
+ * alpha 越小：
+ *   显示越稳定，但响应越慢
+ *
+ * 当前使用 alpha = 0.2
+ */
+static void Current_LowPass_Filter(float input)
+{
+  const float alpha = 0.2f;
+
+
+  if(!current_filter_init)
+  {
+    current_display = input;
+    current_filter_init = 1;
+  }
+  else
+  {
+    current_display =
+        current_display * (1.0f-alpha)
+        + input * alpha;
+  }
+}
 
 /* USER CODE END 0 */
 
@@ -260,45 +274,31 @@ int main(void)
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
 
-  while (1)
+  while(1)
   {
     char buf[16];
 
     ADC_Current_Sample();
-
-
-    /*
-     * 第一行：ADC平均值
-     * ADC:2850
-     */
-    buf[0] = 'A';
-    buf[1] = 'D';
-    buf[2] = 'C';
-    buf[3] = ':';
-
-    u16_to_str(adc_average, &buf[4]);
+    Current_LowPass_Filter(current_average);
 
     OLED_Clear();
-    OLED_DrawASCII(0, 0, buf);
+
+    // ADC
+    buf[0]='A';
+    buf[1]='D';
+    buf[2]='C';
+    buf[3]=':';
+
+    u16_to_str(adc_average,&buf[4]);
+    OLED_DrawASCII(0,0,buf);
 
 
-    /*
-     * 第二行：平均电流
-     * I:4.60A
-     */
-    current_to_str(current_average, &buf[2]);
-
-    buf[0] = 'I';
-    buf[1] = ':';
-    buf[6] = 'A';
-    buf[7] = '\0';
-
-    OLED_DrawASCII(0, 16, buf);
+    // 电流
+    current_to_str(current_display,buf);
+    OLED_DrawASCII(0,16,buf);
 
     OLED_Flush();
-
     HAL_Delay(50);
-
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
