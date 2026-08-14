@@ -126,6 +126,7 @@ int main(void)
   MX_ADC_Init();
   MX_TIM3_Init();
   MX_TIM16_Init();
+  MX_TIM17_Init();
   /* USER CODE BEGIN 2 */
   OLED_Init();
 
