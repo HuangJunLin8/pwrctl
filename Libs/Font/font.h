@@ -87,7 +87,13 @@ typedef struct {
 // Font data
 extern const uint8_t FONT_Terminus_14[];
 extern const uint8_t FONT_wqi8[];
-
+extern const uint8_t FONT_misc4x6[];
+extern const uint8_t FONT_misc5x8[];
+extern const uint8_t FONT_misc6x10[];
+extern const uint8_t Font_ncenB18[];
+extern const uint8_t FONT_DSDigital14B[];
+extern const uint8_t FONT_DSDigital16B[];
+extern const uint8_t FONT_DSDigital20B[];
 // -------------------- Function declarations --------------------
 
 // Initialize font object

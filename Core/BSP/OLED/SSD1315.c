@@ -149,7 +149,7 @@ void OLED_Init(void)
 
     // 初始化默认字体
     Font_Init(&g_font);
-    Font_SetType(&g_font, FONT_wqi8);
+    Font_SetType(&g_font, Font_ncenB18);
 }
 
 
