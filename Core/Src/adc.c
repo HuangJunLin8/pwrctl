@@ -70,6 +70,14 @@ void MX_ADC_Init(void)
   {
     Error_Handler();
   }
+
+  /** Configure for the selected ADC regular channel to be converted.
+  */
+  sConfig.Channel = ADC_CHANNEL_1;
+  if (HAL_ADC_ConfigChannel(&hadc, &sConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
   /* USER CODE BEGIN ADC_Init 2 */
 
   /* USER CODE END ADC_Init 2 */
@@ -91,11 +99,12 @@ void HAL_ADC_MspInit(ADC_HandleTypeDef* adcHandle)
     __HAL_RCC_GPIOA_CLK_ENABLE();
     /**ADC GPIO Configuration
     PA0     ------> ADC_IN0
+    PA1     ------> ADC_IN1
     */
-    GPIO_InitStruct.Pin = OUTPUT_I_Pin;
+    GPIO_InitStruct.Pin = OUTPUT_I_Pin|OUTPUT_V_Pin;
     GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
-    HAL_GPIO_Init(OUTPUT_I_GPIO_Port, &GPIO_InitStruct);
+    HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /* USER CODE BEGIN ADC1_MspInit 1 */
 
@@ -116,8 +125,9 @@ void HAL_ADC_MspDeInit(ADC_HandleTypeDef* adcHandle)
 
     /**ADC GPIO Configuration
     PA0     ------> ADC_IN0
+    PA1     ------> ADC_IN1
     */
-    HAL_GPIO_DeInit(OUTPUT_I_GPIO_Port, OUTPUT_I_Pin);
+    HAL_GPIO_DeInit(GPIOA, OUTPUT_I_Pin|OUTPUT_V_Pin);
 
   /* USER CODE BEGIN ADC1_MspDeInit 1 */
 

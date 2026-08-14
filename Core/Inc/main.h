@@ -61,6 +61,8 @@ void Error_Handler(void);
 /* Private defines -----------------------------------------------------------*/
 #define OUTPUT_I_Pin GPIO_PIN_0
 #define OUTPUT_I_GPIO_Port GPIOA
+#define OUTPUT_V_Pin GPIO_PIN_1
+#define OUTPUT_V_GPIO_Port GPIOA
 #define BOOST_EN_Pin GPIO_PIN_4
 #define BOOST_EN_GPIO_Port GPIOA
 #define PWM1_Pin GPIO_PIN_6
