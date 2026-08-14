@@ -67,11 +67,6 @@ uint8_t OLED_I2C_Send(uint8_t device_addr,
                       uint8_t *buf,
                       uint8_t len);
 
-/**
- * 微秒级延时 (NOP 循环, F030@48MHz).
- * 用于软件 I2C 时序控制。
- */
-void delay_us(uint32_t us);
 
 #ifdef __cplusplus
 }

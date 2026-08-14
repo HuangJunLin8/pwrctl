@@ -128,6 +128,7 @@ int main(void)
   MX_TIM16_Init();
   MX_TIM17_Init();
   /* USER CODE BEGIN 2 */
+  TIM17_Delay_Init();
   OLED_Init();
 
   // ADC校准
@@ -221,6 +222,34 @@ void SystemClock_Config(void)
 
 /* USER CODE BEGIN 4 */
 
+/**
+ * 启动 TIM17 作为微秒延时定时器 (计数频率 1MHz, 由 CubeMX 配 Prescaler=47)
+ * 需在 OLED 等用到 delay_us/delay_ms 的外设之前调用
+ */
+void TIM17_Delay_Init(void)
+{
+  HAL_TIM_Base_Start(&htim17);
+}
+
+/**
+ * 微秒延时 (TIM17 计数, 忙等), 最大约 65535us ≈ 65ms
+ */
+void delay_us(uint32_t us)
+{
+  __HAL_TIM_SET_COUNTER(&htim17, 0);
+  while (__HAL_TIM_GET_COUNTER(&htim17) < us);
+}
+
+/**
+ * 毫秒延时 (基于 delay_us 忙等)
+ */
+void delay_ms(uint32_t ms)
+{
+  while (ms--)
+  {
+    delay_us(1000);
+  }
+}
 /* USER CODE END 4 */
 
 /**

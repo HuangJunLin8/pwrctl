@@ -22,24 +22,6 @@
 // ===================== 延时 =====================
 
 /**
- * 微秒级延时 (NOP 循环粗延时).
- *
- * STM32F030 (Cortex-M0+) 无 DWT 周期计数器,
- * 使用 volatile NOP 循环实现近似延时。
- * SYSCLK = 48MHz, 1 NOP ≈ 20.8ns
- *
- * 粗略校准: us * 12 循环次 ≈ 1us
- * 如果 I2C 通信不稳定: 增大乘数 = 减慢速率, 减小乘数 = 提高速率
- */
-void delay_us(uint32_t us)
-{
-    volatile uint32_t cnt = us * 12;
-    while (cnt--) {
-        __NOP();
-    }
-}
-
-/**
  * I2C 半周期延时 (~5us, 对应 ~100kHz SCL).
  */
 static inline void i2c_delay(void)
