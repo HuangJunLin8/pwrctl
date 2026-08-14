@@ -12,8 +12,8 @@
  *   Pixel (x, y) -> byte index = (y / 8) * OLED_WIDTH + x, bit = y % 8
  */
 
-#include "oled_disp.h"
-#include "oled_i2c.h"
+#include "SSD1315.h"
+#include "i2c.h"
 #include "main.h"
 
 // -------------------- Frame buffer --------------------

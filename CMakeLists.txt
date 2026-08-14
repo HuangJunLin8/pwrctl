@@ -46,8 +46,8 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     # OLED display driver
-    Core/BSP/OLED/oled_disp.c
-    Core/BSP/OLED/oled_i2c.c
+        Core/BSP/OLED/SSD1315.c
+        Core/BSP/OLED/i2c.c
     # Font library
     Libs/Font/font.c
     Libs/Font/font_data.c

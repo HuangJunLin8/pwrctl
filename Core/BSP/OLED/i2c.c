@@ -1,15 +1,8 @@
 /**
- * oled_i2c.c -- SSD1306/SSD1315 软件 I2C 驱动实现 (STM32F030, GPIO bit-bang)
- *
- * 替换原有的 HAL 硬件 I2C, 使用 GPIO 位操作实现标准 I2C 协议。
- * 参考 U8g2 库的 u8x8_byte_sw_i2c 实现思路, 改为独立驱动,
- * 不依赖 u8g2 框架, 接口与原有 oled_i2c.h 兼容。
- *
- * 引脚: PB6 = SCL, PB7 = SDA (OLED_I2C_Init 中重配为开漏输出)
- * 时钟: ~100kHz (可通过 i2c_half_delay 中的 delay_us 参数调整)
+ * oled_i2c.c -- SSD1306/SSD1315 软件 I2C 驱动实现
  */
 
-#include "oled_i2c.h"
+#include "i2c.h"
 
 // ===================== 开漏 GPIO 操作宏 =====================
 // 开漏模式下: SET = 释放(高阻, 外部上拉拉高), RESET = 拉低

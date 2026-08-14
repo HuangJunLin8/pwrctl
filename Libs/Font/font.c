@@ -5,7 +5,7 @@
  */
 
 #include "font.h"
-#include "oled_disp.h"
+#include "SSD1315.h"
 
 // ---------------------------------------- Font data parsing ----------------------------------------
 

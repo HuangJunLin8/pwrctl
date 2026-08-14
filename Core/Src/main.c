@@ -24,7 +24,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "oled_disp.h"
+#include "SSD1315.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
