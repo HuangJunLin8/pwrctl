@@ -285,12 +285,12 @@ int main(void)
 
     // 第二行：显示 V、A 值
     OLED_SetFont(FONT_wqi8);
-    OLED_DrawASCII(0,24,"11.4");  // 若只有个位如 5.3 前面需要占位，但不显示文字 0，全零显示 0.0
+    OLED_DrawASCII(0,24,"11.4");
     OLED_SetFont(FONT_misc5x8);
     OLED_DrawASCII(25,26,"V");
 
     OLED_SetFont(FONT_wqi8);
-    OLED_DrawASCII(35,24,"15.3");  // 若只有个位如 5.3 前面需要占位，但不显示文字 0，全零显示 0.0
+    OLED_DrawASCII(35,24,"15.3");
     OLED_SetFont(FONT_misc5x8);
     OLED_DrawASCII(60,26,"A");
 
