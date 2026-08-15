@@ -90,76 +90,56 @@ void SystemClock_Config(void);
 
 
 /**
- * xx.x 格式数值转换 (1 位小数, 整数转换, 不用浮点 sprintf)
+ * 数值显示格式 (自适应小数位, 整数转换, 不用浮点 sprintf)
  *
- * 显示规则:
- *   - ≥10      → "xx.x" (如 25.3)
- *   - 0< 值 <10 → "x.x"  (如 5.3, 十位留空由调用方右移占位)
- *   - 全零      → "0.0"
- *   - 负值      → "0.0" (防溢出)
+ *   < 10    → "x.xx"  (如 5.32, 两位小数)
+ *   >= 10   → "xx.x"  (如 15.3, 一位小数)
+ *   全零     → "0.00"
+ *   负值     → "0.00" (防溢出)
  *
  * @param value  待转换值
  * @param out    输出缓冲 (≥6 字节)
- * @return 0.1 分辨率整数值 (0..999, 供右移判断)
  */
-static uint16_t value_to_str(float value,char *out)
+static void value_to_str(float value,char *out)
 {
-  uint16_t x10;
+  uint16_t x100;
 
   if(value < 0.0f)
     value = 0.0f;
 
-  x10 = (uint16_t)(value * 10.0f + 0.5f);    // 四舍五入到 0.1
-  if(x10 >= 1000)
-    x10 = 999;                               // 布局上限 99.9
+  x100 = (uint16_t)(value * 100.0f + 0.5f);    // 四舍五入到 0.01
+  if(x100 >= 10000)
+    x100 = 9999;                               // 上限 99.99
 
-  if(x10 == 0)
+  if(x100 >= 1000)          // >= 10: 1 位小数
   {
-    // 全零 "0.0"
-    out[0] = '0';
-    out[1] = '.';
-    out[2] = '0';
-    out[3] = '\0';
-  }
-  else if(x10 >= 100)
-  {
-    out[0] = '0' + (x10 / 100) % 10;         // 十位
-    out[1] = '0' + (x10 / 10) % 10;          // 个位
+    out[0] = '0' + (x100 / 1000) % 10;         // 十位
+    out[1] = '0' + (x100 / 100) % 10;          // 个位
     out[2] = '.';
-    out[3] = '0' + x10 % 10;                 // 十分位
+    out[3] = '0' + (x100 / 10) % 10;           // 十分位
     out[4] = '\0';
   }
-  else
+  else                      // < 10: 2 位小数
   {
-    out[0] = '0' + (x10 / 10) % 10;          // 个位
+    out[0] = '0' + (x100 / 100) % 10;          // 个位
     out[1] = '.';
-    out[2] = '0' + x10 % 10;                 // 十分位
-    out[3] = '\0';
+    out[2] = '0' + (x100 / 10) % 10;           // 十分位
+    out[3] = '0' + x100 % 10;                  // 百分位
+    out[4] = '\0';
   }
-
-  return x10;
 }
 
 /**
- * 在 (x,y) 绘制 xx.x 数值, 十位缺位时右对齐
+ * 在 (x,y) 绘制自适应数值 (x.xx/xx.x)
  *
- * 只有个位 (0 < 值 < 10) 时整体右移一个数字位宽, 相当于十位留空;
- * 全零 "0.0" 不右移, 直接显示。
+ * 两种格式均为 4 字符, 等宽字体下宽度一致, 无需右移。
  */
 static void DrawValue(uint8_t x,uint8_t y,float value)
 {
   char buf[8];
-  uint16_t x10;
-  uint8_t shift;
 
-  x10 = value_to_str(value,buf);
-
-  // 十位缺位: 0 < 值 < 10 (x10 在 1..99)
-  shift = 0;
-  if(x10 >= 1 && x10 <= 99)
-    shift = OLED_GetStrWidth("0");           // 一个数字位宽
-
-  OLED_DrawASCII((uint8_t)(x + shift), y, buf);
+  value_to_str(value,buf);
+  OLED_DrawASCII(x,y,buf);
 }
 
 
@@ -306,13 +286,13 @@ int main(void)
 
     OLED_Clear();
 
-    // 第一行：显示瓦数 (右对齐) —— 功率 = 显示的 V x A, 保证三者一致
+    // 第一行：显示瓦数 —— 功率 = 显示的 V x A, 保证三者一致
     OLED_SetFont(FONT_DSDigital20B);
     DrawValue(4,0,voltage_display * current_display);
     OLED_SetFont(FONT_DSDigital14B);
     OLED_DrawASCII(52,6,"W");
 
-    // 第二行：显示 V、A 值 (右对齐)
+    // 第二行：显示 V、A 值
     OLED_SetFont(FONT_wqi8);
     DrawValue(0,24,voltage_display);
     OLED_SetFont(FONT_misc5x8);
