@@ -52,6 +52,9 @@
 
 // 输出电压分压比 (47k+10k)/10k 标称 5.7, 实测校准为 5.67
 #define VOLTAGE_DIVIDER     5.67f
+
+// 功率级未打开判定阈值 (输出低于该值视为无功率, 电流归零)
+#define POWER_OFF_VOLTAGE   0.5f
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -197,10 +200,21 @@ static void ADC_Sample(void)
  *
  * 首帧直接使用采样值, 之后:
  *   显示值 = 显示值 * (1-alpha) + 本次采样 * alpha
+ *
+ * 功率级未打开时 (输出≈0V) 电流采样引脚悬空读到乱值, 强制归零。
  */
 static void LowPass_Filter(void)
 {
   const float alpha = LOWPASS_ALPHA;
+
+  // 功率级未打开: 输出≈0V, 电流通道悬空, 直接归零并复位滤波状态
+  if(output_voltage < POWER_OFF_VOLTAGE)
+  {
+    current_display = 0.0f;
+    voltage_display = 0.0f;
+    filter_init = 0;
+    return;
+  }
 
   if(!filter_init)
   {
