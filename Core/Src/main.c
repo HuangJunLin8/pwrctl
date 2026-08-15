@@ -36,8 +36,11 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 
-// ADC采样次数
-#define ADC_SAMPLE_COUNT    32
+// ADC采样次数 (越大每帧噪声越低, 功率小数越稳)
+#define ADC_SAMPLE_COUNT    128
+
+// 软件低通滤波系数 (越小越平滑, 但响应越慢)
+#define LOWPASS_ALPHA       0.1f
 
 // ADC参数
 #define ADC_VREF            3.3f
@@ -210,14 +213,14 @@ static void ADC_Sample(void)
 
 
 /**
- * 电流/电压一阶低通滤波 (alpha = 0.2)
+ * 电流/电压一阶低通滤波 (alpha = LOWPASS_ALPHA)
  *
  * 首帧直接使用采样值, 之后:
- *   显示值 = 显示值 * 0.8 + 本次采样 * 0.2
+ *   显示值 = 显示值 * (1-alpha) + 本次采样 * alpha
  */
 static void LowPass_Filter(void)
 {
-  const float alpha = 0.2f;
+  const float alpha = LOWPASS_ALPHA;
 
   if(!filter_init)
   {
