@@ -69,6 +69,9 @@ void OLED_SetFont(const uint8_t *font_buf);
 // 绘制英文文字
 void OLED_DrawASCII(uint8_t x, uint8_t y, const char *str);
 
+// 获取当前字体字符串宽度 (像素)
+uint8_t OLED_GetStrWidth(const char *str);
+
 // 绘制中文文字
 void OLED_DrawUTF8(uint8_t x, uint8_t y, const char *str);
 

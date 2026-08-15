@@ -533,6 +533,18 @@ void OLED_DrawASCII(uint8_t x, uint8_t y, const char *str)
 
 
 /**
+ * 获取当前字体下字符串的绘制宽度 (像素)
+ *
+ * @param str 字符串内容
+ * @return 宽度 (像素)
+ */
+uint8_t OLED_GetStrWidth(const char *str)
+{
+    return Font_GetStrWidth(&g_font, str);
+}
+
+
+/**
  * 绘制中文 (UTF-8) 字符串
  *
  * @param x    起始 x 坐标
