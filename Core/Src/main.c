@@ -273,11 +273,30 @@ int main(void)
 
     // 第一行: V:xx.xxV
     voltage_to_str(voltage_display,buf);
-    OLED_DrawASCII(0,0,buf);
 
     // 第二行: I:x.xxA
     current_to_str(current_display,buf);
-    OLED_DrawASCII(0,16,buf);
+
+    // 第一行： 显示瓦数
+    OLED_SetFont(FONT_DSDigital20B);
+    OLED_DrawASCII(4,0,"25.3");
+    OLED_SetFont(FONT_DSDigital14B);
+    OLED_DrawASCII(52,6,"W");
+
+    // 第二行：显示 V、A 值
+    OLED_SetFont(FONT_wqi8);
+    OLED_DrawASCII(0,24,"11.4");  // 若只有个位如 5.3 前面需要占位，但不显示文字 0，全零显示 0.0
+    OLED_SetFont(FONT_misc5x8);
+    OLED_DrawASCII(25,26,"V");
+
+    OLED_SetFont(FONT_wqi8);
+    OLED_DrawASCII(35,24,"15.3");  // 若只有个位如 5.3 前面需要占位，但不显示文字 0，全零显示 0.0
+    OLED_SetFont(FONT_misc5x8);
+    OLED_DrawASCII(60,26,"A");
+
+    // 分割线
+    OLED_DrawHLine(0, 21, 64, 1);
+    OLED_DrawVLine(32, 21, 11, 1);
 
     OLED_Flush();
     HAL_Delay(50);

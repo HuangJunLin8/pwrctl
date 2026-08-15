@@ -149,11 +149,12 @@ void OLED_Init(void)
 
     // 初始化默认字体
     Font_Init(&g_font);
-    Font_SetType(&g_font, Font_ncenB18);
+    Font_SetType(&g_font, FONT_DSDigital16B);
 }
 
 
 /**
+ *
  * 清空显示缓冲 (需再调用 OLED_Flush 才生效)
  */
 void OLED_Clear(void)
