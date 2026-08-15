@@ -87,42 +87,76 @@ void SystemClock_Config(void);
 
 
 /**
- * 电压显示格式: "V:xx.xxV" (整数转换, 不用浮点 sprintf)
+ * xx.x 格式数值转换 (1 位小数, 整数转换, 不用浮点 sprintf)
+ *
+ * 显示规则:
+ *   - ≥10      → "xx.x" (如 25.3)
+ *   - 0< 值 <10 → "x.x"  (如 5.3, 十位留空由调用方右移占位)
+ *   - 全零      → "0.0"
+ *   - 负值      → "0.0" (防溢出)
+ *
+ * @param value  待转换值
+ * @param out    输出缓冲 (≥6 字节)
+ * @return 0.1 分辨率整数值 (0..999, 供右移判断)
  */
-static void voltage_to_str(float voltage,char *out)
+static uint16_t value_to_str(float value,char *out)
 {
-  uint16_t voltage_x100;
+  uint16_t x10;
 
-  voltage_x100=(uint16_t)(voltage*100.0f+0.5f);   // 四舍五入到 0.01V
+  if(value < 0.0f)
+    value = 0.0f;
 
-  out[0]='V';
-  out[1]=':';
-  out[2]='0'+(voltage_x100/1000)%10;   // 十位
-  out[3]='0'+(voltage_x100/100)%10;    // 个位
-  out[4]='.';
-  out[5]='0'+(voltage_x100/10)%10;     // 十分位
-  out[6]='0'+voltage_x100%10;          // 百分位
-  out[7]='V';
-  out[8]='\0';
+  x10 = (uint16_t)(value * 10.0f + 0.5f);    // 四舍五入到 0.1
+  if(x10 >= 1000)
+    x10 = 999;                               // 布局上限 99.9
+
+  if(x10 == 0)
+  {
+    // 全零 "0.0"
+    out[0] = '0';
+    out[1] = '.';
+    out[2] = '0';
+    out[3] = '\0';
+  }
+  else if(x10 >= 100)
+  {
+    out[0] = '0' + (x10 / 100) % 10;         // 十位
+    out[1] = '0' + (x10 / 10) % 10;          // 个位
+    out[2] = '.';
+    out[3] = '0' + x10 % 10;                 // 十分位
+    out[4] = '\0';
+  }
+  else
+  {
+    out[0] = '0' + (x10 / 10) % 10;          // 个位
+    out[1] = '.';
+    out[2] = '0' + x10 % 10;                 // 十分位
+    out[3] = '\0';
+  }
+
+  return x10;
 }
 
 /**
- * 电流显示格式: "I:x.xxA" (整数转换, 不用浮点 sprintf)
+ * 在 (x,y) 绘制 xx.x 数值, 十位缺位时右对齐
+ *
+ * 只有个位 (0 < 值 < 10) 时整体右移一个数字位宽, 相当于十位留空;
+ * 全零 "0.0" 不右移, 直接显示。
  */
-static void current_to_str(float current,char *out)
+static void DrawValue(uint8_t x,uint8_t y,float value)
 {
-  uint16_t current_x100;
+  char buf[8];
+  uint16_t x10;
+  uint8_t shift;
 
-  current_x100=(uint16_t)(current*100.0f+0.5f);   // 四舍五入到 0.01A
+  x10 = value_to_str(value,buf);
 
-  out[0]='I';
-  out[1]=':';
-  out[2]='0'+current_x100/100;         // 个位
-  out[3]='.';
-  out[4]='0'+(current_x100/10)%10;     // 十分位
-  out[5]='0'+current_x100%10;          // 百分位
-  out[6]='A';
-  out[7]='\0';
+  // 十位缺位: 0 < 值 < 10 (x10 在 1..99)
+  shift = 0;
+  if(x10 >= 1 && x10 <= 99)
+    shift = OLED_GetStrWidth("0");           // 一个数字位宽
+
+  OLED_DrawASCII((uint8_t)(x + shift), y, buf);
 }
 
 
@@ -263,34 +297,26 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while(1)
   {
-    char buf[16];
-
     // 双通道采样 + 软件滤波
     ADC_Sample();
     LowPass_Filter();
 
     OLED_Clear();
 
-    // 第一行: V:xx.xxV
-    voltage_to_str(voltage_display,buf);
-
-    // 第二行: I:x.xxA
-    current_to_str(current_display,buf);
-
-    // 第一行： 显示瓦数
+    // 第一行：显示瓦数 (右对齐) —— 功率 = 显示的 V x A, 保证三者一致
     OLED_SetFont(FONT_DSDigital20B);
-    OLED_DrawASCII(4,0,"25.3");
+    DrawValue(4,0,voltage_display * current_display);
     OLED_SetFont(FONT_DSDigital14B);
     OLED_DrawASCII(52,6,"W");
 
-    // 第二行：显示 V、A 值
+    // 第二行：显示 V、A 值 (右对齐)
     OLED_SetFont(FONT_wqi8);
-    OLED_DrawASCII(0,24,"11.4");
+    DrawValue(0,24,voltage_display);
     OLED_SetFont(FONT_misc5x8);
     OLED_DrawASCII(25,26,"V");
 
     OLED_SetFont(FONT_wqi8);
-    OLED_DrawASCII(35,24,"15.3");
+    DrawValue(35,24,current_display);
     OLED_SetFont(FONT_misc5x8);
     OLED_DrawASCII(60,26,"A");
 
