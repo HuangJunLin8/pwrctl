@@ -2,11 +2,13 @@
 #include "adc.h"
 #include "main.h"
 
-
+// DMA 连续采样缓冲
+// 扫描序交错存放: [IN0电流, IN1电压, IN0电流, IN1电压, ...]
+static uint16_t adc_dma_buf[ADC_DMA_BUF_SIZE];
 
 // ADC采样结果 (双通道)
-static uint16_t current_adc_average = 0;    // ADC_IN0 电流采样平均值
-static uint16_t voltage_adc_average = 0;    // ADC_IN1 电压采样平均值
+static uint16_t current_adc_average = 0;    // 电流采样平均值 (IN0)
+static uint16_t voltage_adc_average = 0;    // 电压采样平均值 (IN1)
 
 
 // 电流
@@ -21,61 +23,11 @@ static float voltage_display = 0.0f;        // 滤波后显示电压
 
 uint8_t filter_init = 0;
 
+// 扫描序列通道数 (IN0 电流 + IN1 电压)
+#define ADC_NUM_CHANNELS   2
 
 
-// -------------------------------- 采样和数据处理 --------------------------------
-
-
-/**
- * 双通道 ADC 采样 (Scan 连续转换)
- *
- * 扫描顺序: Rank1 = ADC_IN0 (电流), Rank2 = ADC_IN1 (电压)
- * 每次进入先 Stop + Start 重新锁定序列起点, 保证第一个读的是 IN0。
- * 每通道采样 ADC_SAMPLE_COUNT 次取平均。
- */
-static void ADC_Sample(void)
-{
-    uint32_t current_sum = 0;
-    uint32_t voltage_sum = 0;
-    float adc_voltage;
-    float voltage_adc;
-    uint16_t i;
-
-    // 重新启动 ADC, 使扫描序列从 Rank1 (ADC_IN0) 开始
-    HAL_ADC_Stop(&hadc);
-    __HAL_ADC_CLEAR_FLAG(&hadc, ADC_FLAG_EOC | ADC_FLAG_EOS);
-    HAL_ADC_Start(&hadc);
-
-    for(i = 0; i < ADC_SAMPLE_COUNT; i++)
-    {
-        // Rank1: ADC_IN0 电流
-        if(HAL_ADC_PollForConversion(&hadc,100)==HAL_OK)
-        {
-            current_sum += HAL_ADC_GetValue(&hadc);
-        }
-
-        // Rank2: ADC_IN1 电压
-        if(HAL_ADC_PollForConversion(&hadc,100)==HAL_OK)
-        {
-            voltage_sum += HAL_ADC_GetValue(&hadc);
-        }
-    }
-
-    current_adc_average = (uint16_t)(current_sum / ADC_SAMPLE_COUNT);
-    voltage_adc_average = (uint16_t)(voltage_sum / ADC_SAMPLE_COUNT);
-
-    // 电流: Vadc -> I = Vadc / (增益 * 分流电阻)
-    adc_voltage = current_adc_average * ADC_VREF / ADC_RESOLUTION;
-    current_average = adc_voltage / (INA199_GAIN * SHUNT_RESISTOR);
-
-    // 电压: Vadc -> Vout = Vadc * 分压比
-    voltage_adc = voltage_adc_average * ADC_VREF / ADC_RESOLUTION;
-    output_voltage = voltage_adc * VOLTAGE_DIVIDER;
-}
-
-
-
-
+// -------------------------------- 数据处理 --------------------------------
 
 
 /**
@@ -118,29 +70,77 @@ static void LowPass_Filter(void)
 }
 
 
+/**
+ * 解析 DMA 缓冲并更新采样值 (在 DMA 中断里调用)
+ *
+ * 缓冲按扫描序交错存放 [IN0电流, IN1电压, ...]:
+ *   偶数下标 -> 电流, 奇数下标 -> 电压
+ * 对整段缓冲求平均 (每通道约 ADC_DMA_BUF_SIZE/2 个采样), 再换算成物理量并低通滤波。
+ */
+static void ADC_ProcessDmaBuffer(void)
+{
+    uint32_t current_sum = 0;
+    uint32_t voltage_sum = 0;
+    uint16_t i;
+
+    for(i = 0; i < ADC_DMA_BUF_SIZE; i += ADC_NUM_CHANNELS)
+    {
+        current_sum += adc_dma_buf[i];       // IN0 电流
+        voltage_sum += adc_dma_buf[i + 1];   // IN1 电压
+    }
+
+    current_adc_average = (uint16_t)(current_sum / (ADC_DMA_BUF_SIZE / ADC_NUM_CHANNELS));
+    voltage_adc_average = (uint16_t)(voltage_sum / (ADC_DMA_BUF_SIZE / ADC_NUM_CHANNELS));
+
+    // 电流: Vadc -> I = Vadc / (增益 * 分流电阻)
+    current_average = (current_adc_average * ADC_VREF / ADC_RESOLUTION) / (INA199_GAIN * SHUNT_RESISTOR);
+
+    // 电压: Vadc -> Vout = Vadc * 分压比
+    output_voltage = voltage_adc_average * ADC_VREF / ADC_RESOLUTION * VOLTAGE_DIVIDER;
+
+    LowPass_Filter();
+}
+
+
+// -------------------------------- DMA 回调 --------------------------------
+
+
+/**
+ * DMA 满缓冲传输完成回调 (HAL 弱函数改写)
+ *
+ * 在 DMA 中断里执行, 与 OLED 显示完全解耦:
+ * ADC 持续采样 -> DMA 循环搬运 -> 这里每约 2.3ms 更新一次滤波值。
+ */
+void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc_arg)
+{
+    (void)hadc_arg;
+    ADC_ProcessDmaBuffer();
+}
+
+
+/**
+ * DMA 半缓冲传输完成回调 (HAL 弱函数改写)
+ */
+void HAL_ADC_ConvHalfCpltCallback(ADC_HandleTypeDef *hadc_arg)
+{
+    (void)hadc_arg;
+    ADC_ProcessDmaBuffer();
+}
 
 
 // -------------------------------- 封装和外部接口 --------------------------------
 
 /**
- *  ADC初始化： 校准 + 启动
+ *  ADC初始化：校准 + 启动 DMA 连续采样
  */
-void BSP_ADC_Init() {
+void BSP_ADC_Init(void)
+{
     // ADC校准
     HAL_ADCEx_Calibration_Start(&hadc);
 
-    // 启动ADC连续转换
-    HAL_ADC_Start(&hadc);
-}
-
-
-/**
- *  ADC采样更新
- */
-void BSP_ADC_Update(void)
-{
-    ADC_Sample();
-    LowPass_Filter();
+    // 启动连续转换 + DMA 循环搬运
+    // 每通道约 ADC_DMA_BUF_SIZE/2 个采样的滑动平均窗口
+    HAL_ADC_Start_DMA(&hadc, (uint32_t*)adc_dma_buf, ADC_DMA_BUF_SIZE);
 }
 
 

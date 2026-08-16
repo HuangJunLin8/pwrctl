@@ -1,8 +1,9 @@
 #ifndef PWRCTL_ADC_H
 #define PWRCTL_ADC_H
 
-// ADC采样次数 (越大每帧噪声越低, 功率小数越稳)
-#define ADC_SAMPLE_COUNT    128
+// DMA 采样缓冲长度 (采样点数, 双通道交错存放; 越大噪声越低, RAM 占用越大)
+// 每通道平均窗口 = ADC_DMA_BUF_SIZE / 2 个采样
+#define ADC_DMA_BUF_SIZE    256
 
 // 软件低通滤波系数 (越小越平滑, 但响应越慢)
 #define LOWPASS_ALPHA       0.1f
@@ -23,7 +24,6 @@
 
 
 void BSP_ADC_Init();
-void BSP_ADC_Update(void);
 float BSP_ADC_GetVoltage(void);
 float BSP_ADC_GetCurrent(void);
 

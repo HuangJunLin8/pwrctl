@@ -114,9 +114,6 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while(1)
   {
-    // 采样更新
-    BSP_ADC_Update();
-
     OLED_Clear();
 
     float voltage = BSP_ADC_GetVoltage();
