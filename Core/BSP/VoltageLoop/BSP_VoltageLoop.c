@@ -5,12 +5,20 @@
 // -------------------------------- 环路参数 --------------------------------
 
 // 目标电压 (V), 第一步固定 9V; 改电压只需改这里
-#define VOLTAGE_SETPOINT        8.0f
+#define VOLTAGE_SETPOINT        12.0f
 
 // 增量式 PI 增益 (单位: 占空比计数 / V, 每步), 控制频率 ~435Hz (DMA回调)
 // 值越大响应越快, 过大会震荡; 由实测调优
 #define VOLTAGE_LOOP_KP         6.0f
 #define VOLTAGE_LOOP_KI         2.0f
+
+// 恒流设定 (A), 硬编码; 电流过限时电压参考被压低 (CC), 电流不足时恢复设定电压 (CV)
+#define CURRENT_SETPOINT        5.0f
+
+// 电流环增量式 PI 增益 (单位: V/A/步), 控制频率 ~435Hz
+// 输出是"电压参考修正量" (V), 经钳位后作为电压环目标; 值由实测调优
+#define CURRENT_LOOP_KP         0.5f
+#define CURRENT_LOOP_KI         0.3f
 
 // TIM3 周期 (ARR), 与 CubeMX 配置一致
 #define TIM3_PERIOD             265
@@ -30,6 +38,11 @@
 static float v_setpoint = VOLTAGE_SETPOINT;  // 目标电压
 static float v_ref = 0.0f;                    // 斜坡参考电压 (软启动)
 static float v_err_prev = 0.0f;               // 上次电压误差
+
+// 电流环状态
+static float current_setpoint = CURRENT_SETPOINT;  // 目标电流
+static float v_ref_i = 0.0f;                       // 电流环输出的电压参考 (限幅 [0, v_ref])
+static float i_err_prev = 0.0f;                    // 上次电流误差
 static float duty = DUTY_MIN;                 // 反向占空比 (float 累加器, 兼做积分)
                                               // 必须用 float: int16 会把 |KI*e|<1 的增量截成0,
                                               // 留下 ~0.5V 稳态误差 (KI=2 时误差<0.5V 即停摆)
@@ -48,6 +61,8 @@ void BSP_VoltageLoop_Init(void)
 {
     v_ref = 0.0f;
     v_err_prev = 0.0f;
+    v_ref_i = 0.0f;
+    i_err_prev = 0.0f;
     duty = DUTY_MIN;
     soft_start_done = 0;
 
@@ -57,19 +72,23 @@ void BSP_VoltageLoop_Init(void)
 
 
 /**
- * 电压环单步更新 (在 ADC DMA 回调里调用, 每 ~2.3ms 一次)
+ * 电压/电流环单步更新 (在 ADC DMA 回调里调用, 每 ~2.3ms 一次)
  *
  * @param vout 当前输出电压 (帧平均, 未做显示低通, 避免环路延迟)
+ * @param iout 当前输出电流 (帧平均, 同上)
  *
- * 增量式 PI (velocity form):
- *   duty += Kp*(e - e_prev) + Ki*e
- * 限幅即抗积分饱和。
+ * CC/CV 恒流优先 (参考项目 PID.c 的"参考调制法"):
+ *   电流环输出 = 电压参考修正量 v_ref_i (增量式 PI, float 累加),
+ *   限幅 [0, v_ref] 即自动切换模式:
+ *     电流不足 -> v_ref_i 顶到设定电压 -> CV 恒压
+ *     电流过限 -> v_ref_i 被拉低     -> CC 恒流
+ *   电压环再稳压到 v_ref_i; 限幅即抗积分饱和。
  */
-void BSP_VoltageLoop_Update(float vout)
+void BSP_VoltageLoop_Update(float vout, float iout)
 {
-    float v_err;
+    float i_err, v_err;
 
-    // 软启动: 参考电压斜坡爬升
+    // 软启动: 参考电压斜坡爬升 (兼作电流环参考上限)
     if(!soft_start_done)
     {
         v_ref += SOFT_START_STEP;
@@ -80,7 +99,16 @@ void BSP_VoltageLoop_Update(float vout)
         }
     }
 
-    v_err = v_ref - vout;
+    // ---- 电流环 (内环, 恒流优先) ----
+    i_err = current_setpoint - iout;
+    v_ref_i += CURRENT_LOOP_KP * (i_err - i_err_prev) + CURRENT_LOOP_KI * i_err;
+    // 限幅 [0, v_ref] = 抗积分饱和 + CC/CV 自动切换
+    if(v_ref_i > v_ref) v_ref_i = v_ref;
+    if(v_ref_i < 0.0f)  v_ref_i = 0.0f;
+    i_err_prev = i_err;
+
+    // ---- 电压环 (外环): 稳压到电流限幅后的参考 ----
+    v_err = v_ref_i - vout;
 
     // 增量式 PI (float 累加, 消除积分截断死区)
     duty += VOLTAGE_LOOP_KP * (v_err - v_err_prev) + VOLTAGE_LOOP_KI * v_err;

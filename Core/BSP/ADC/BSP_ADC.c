@@ -101,8 +101,8 @@ static void ADC_ProcessDmaBuffer(void)
 
     LowPass_Filter();
 
-    // 电压环 (用帧平均输出, 不经显示低通, 避免环路延迟)
-    BSP_VoltageLoop_Update(output_voltage);
+    // 电压/电流环 (用帧平均输出/电流, 不经显示低通, 避免环路延迟)
+    BSP_VoltageLoop_Update(output_voltage, current_average);
 }
 
 
