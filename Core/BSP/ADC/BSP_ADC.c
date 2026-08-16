@@ -1,5 +1,6 @@
 #include "BSP_ADC.h"
 #include "BSP_VoltageLoop.h"
+#include "BSP_LightLoad.h"
 #include "adc.h"
 #include "main.h"
 
@@ -101,8 +102,13 @@ static void ADC_ProcessDmaBuffer(void)
 
     LowPass_Filter();
 
-    // 电压/电流环 (用帧平均输出/电流, 不经显示低通, 避免环路延迟)
-    BSP_VoltageLoop_Update(output_voltage, current_average);
+    // 轻载状态判断 + PWM 门控; 空闲时冻结环路 (保持积分状态, 停止开关)
+    BSP_LightLoad_Update(output_voltage, current_average);
+    if(BSP_LightLoad_IsPwmActive())
+    {
+        // 电压/电流环 (用帧平均输出/电流, 不经显示低通, 避免环路延迟)
+        BSP_VoltageLoop_Update(output_voltage, current_average);
+    }
 }
 
 
