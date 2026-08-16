@@ -1,0 +1,114 @@
+#include "BSP_VoltageLoop.h"
+#include "tim.h"
+#include "main.h"
+
+// -------------------------------- 环路参数 --------------------------------
+
+// 目标电压 (V), 第一步固定 9V; 改电压只需改这里
+#define VOLTAGE_SETPOINT        8.0f
+
+// 增量式 PI 增益 (单位: 占空比计数 / V, 每步), 控制频率 ~435Hz (DMA回调)
+// 值越大响应越快, 过大会震荡; 由实测调优
+#define VOLTAGE_LOOP_KP         6.0f
+#define VOLTAGE_LOOP_KI         2.0f
+
+// TIM3 周期 (ARR), 与 CubeMX 配置一致
+#define TIM3_PERIOD             265
+
+// 反向占空比限幅: duty = TIM3_PERIOD - pulse
+//   duty 越小 -> pulse 越大 -> 输出越接近输入 (安全下限)
+//   duty 越大 -> pulse 越小 -> 输出电压越高
+#define DUTY_MIN                5       // pulse≈260, 输出≈输入 (软启动起点)
+#define DUTY_MAX                185     // pulse≈100, 理想约13V上限, 为9V目标留余量
+
+// 软启动: 参考电压从 0 斜坡到设定值, 每步增量 (200 步 ≈ 0.46s 爬满)
+#define SOFT_START_STEP         (VOLTAGE_SETPOINT / 200.0f)
+
+
+// -------------------------------- 内部状态 --------------------------------
+
+static float v_setpoint = VOLTAGE_SETPOINT;  // 目标电压
+static float v_ref = 0.0f;                    // 斜坡参考电压 (软启动)
+static float v_err_prev = 0.0f;               // 上次电压误差
+static float duty = DUTY_MIN;                 // 反向占空比 (float 累加器, 兼做积分)
+                                              // 必须用 float: int16 会把 |KI*e|<1 的增量截成0,
+                                              // 留下 ~0.5V 稳态误差 (KI=2 时误差<0.5V 即停摆)
+static uint8_t soft_start_done = 0;           // 软启动是否完成
+
+
+// -------------------------------- 接口实现 --------------------------------
+
+/**
+ * 电压环初始化
+ *
+ * 必须在 BSP_ADC_Init() (启动 DMA) 之前调用, 防止首个 DMA 回调抢先跑。
+ * 上电立即写入安全低占空比 (pulse 大), 再随软启动斜坡升压。
+ */
+void BSP_VoltageLoop_Init(void)
+{
+    v_ref = 0.0f;
+    v_err_prev = 0.0f;
+    duty = DUTY_MIN;
+    soft_start_done = 0;
+
+    // PWM 启动前先落到低输出 (duty 最小 -> pulse 最大)
+    __HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, (uint32_t)(TIM3_PERIOD - duty));
+}
+
+
+/**
+ * 电压环单步更新 (在 ADC DMA 回调里调用, 每 ~2.3ms 一次)
+ *
+ * @param vout 当前输出电压 (帧平均, 未做显示低通, 避免环路延迟)
+ *
+ * 增量式 PI (velocity form):
+ *   duty += Kp*(e - e_prev) + Ki*e
+ * 限幅即抗积分饱和。
+ */
+void BSP_VoltageLoop_Update(float vout)
+{
+    float v_err;
+
+    // 软启动: 参考电压斜坡爬升
+    if(!soft_start_done)
+    {
+        v_ref += SOFT_START_STEP;
+        if(v_ref >= v_setpoint)
+        {
+            v_ref = v_setpoint;
+            soft_start_done = 1;
+        }
+    }
+
+    v_err = v_ref - vout;
+
+    // 增量式 PI (float 累加, 消除积分截断死区)
+    duty += VOLTAGE_LOOP_KP * (v_err - v_err_prev) + VOLTAGE_LOOP_KI * v_err;
+
+    // 限幅 (兼做抗积分饱和)
+    if(duty < DUTY_MIN) duty = DUTY_MIN;
+    if(duty > DUTY_MAX) duty = DUTY_MAX;
+
+    v_err_prev = v_err;
+
+    // 写回 TIM3: pulse = PERIOD - duty (duty 越大 -> pulse 越小 -> 电压越高)
+    __HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, (uint32_t)(TIM3_PERIOD - duty));
+}
+
+
+/**
+ * 获取目标电压
+ */
+float BSP_VoltageLoop_GetSetpoint(void)
+{
+    return v_setpoint;
+}
+
+
+/**
+ * 软启动是否完成 (参考电压是否已爬满到目标)
+ */
+bool BSP_VoltageLoop_IsSettled(void)
+{
+    return soft_start_done != 0;
+}

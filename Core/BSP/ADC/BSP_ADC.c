@@ -1,4 +1,5 @@
 #include "BSP_ADC.h"
+#include "BSP_VoltageLoop.h"
 #include "adc.h"
 #include "main.h"
 
@@ -99,6 +100,9 @@ static void ADC_ProcessDmaBuffer(void)
     output_voltage = voltage_adc_average * ADC_VREF / ADC_RESOLUTION * VOLTAGE_DIVIDER;
 
     LowPass_Filter();
+
+    // 电压环 (用帧平均输出, 不经显示低通, 避免环路延迟)
+    BSP_VoltageLoop_Update(output_voltage);
 }
 
 

@@ -34,7 +34,8 @@ enable_language(C ASM)
 # Create an executable object type
 add_executable(${CMAKE_PROJECT_NAME}
         Core/BSP/ADC/BSP_ADC.c
-        Core/BSP/PWM/BSP_PWM.c)
+        Core/BSP/PWM/BSP_PWM.c
+        Core/BSP/VoltageLoop/BSP_VoltageLoop.c)
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
@@ -61,6 +62,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Core/BSP/OLED
     Core/BSP/ADC
     Core/BSP/PWM
+    Core/BSP/VoltageLoop
     Libs/Font
 )
 

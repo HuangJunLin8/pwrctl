@@ -28,6 +28,7 @@
 /* USER CODE BEGIN Includes */
 #include "BSP_ADC.h"
 #include "BSP_PWM.h"
+#include "BSP_VoltageLoop.h"
 #include "SSD1315.h"
 /* USER CODE END Includes */
 
@@ -104,10 +105,13 @@ int main(void)
 
   OLED_Init();
 
+  // 电压环必须先于 ADC 启动 DMA, 防止首个 DMA 回调抢先跑
+  BSP_VoltageLoop_Init();
+
   BSP_ADC_Init();
 
   BSP_PWM_Init();
-  
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
