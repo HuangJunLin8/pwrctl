@@ -25,6 +25,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "BSP_ADC.h"
+#include "BSP_PWM.h"
 #include "SSD1315.h"
 /* USER CODE END Includes */
 
@@ -36,25 +38,6 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 
-// ADC采样次数 (越大每帧噪声越低, 功率小数越稳)
-#define ADC_SAMPLE_COUNT    128
-
-// 软件低通滤波系数 (越小越平滑, 但响应越慢)
-#define LOWPASS_ALPHA       0.1f
-
-// ADC参数
-#define ADC_VREF            3.3f
-#define ADC_RESOLUTION      4095.0f
-
-// INA199A1 电流采样参数
-#define INA199_GAIN         50.0f
-#define SHUNT_RESISTOR      0.001f
-
-// 输出电压分压比 (47k+10k)/10k 标称 5.7, 实测校准为 5.67
-#define VOLTAGE_DIVIDER     5.67f
-
-// 功率级未打开判定阈值 (输出低于该值视为无功率, 电流归零)
-#define POWER_OFF_VOLTAGE   0.5f
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -66,19 +49,6 @@
 
 /* USER CODE BEGIN PV */
 
-// ADC采样结果 (双通道)
-uint16_t current_adc_average = 0;    // ADC_IN0 电流采样平均值
-uint16_t voltage_adc_average = 0;    // ADC_IN1 电压采样平均值
-
-// 电流
-float current_average = 0.0f;        // 平均电流
-float current_display = 0.0f;        // 滤波后显示电流
-
-// 电压
-float output_voltage = 0.0f;         // 输出电压
-float voltage_display = 0.0f;        // 滤波后显示电压
-
-uint8_t filter_init = 0;
 
 /* USER CODE END PV */
 
@@ -90,149 +60,6 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
-
-/**
- * 数值显示格式 (自适应小数位, 整数转换, 不用浮点 sprintf)
- *
- *   < 10    → "x.xx"  (如 5.32, 两位小数)
- *   >= 10   → "xx.x"  (如 15.3, 一位小数)
- *   全零     → "0.00"
- *   负值     → "0.00" (防溢出)
- *
- * @param value  待转换值
- * @param out    输出缓冲 (≥6 字节)
- */
-static void value_to_str(float value,char *out)
-{
-  uint16_t x100;
-
-  if(value < 0.0f)
-    value = 0.0f;
-
-  x100 = (uint16_t)(value * 100.0f + 0.5f);    // 四舍五入到 0.01
-  if(x100 >= 10000)
-    x100 = 9999;                               // 上限 99.99
-
-  if(x100 >= 1000)          // >= 10: 1 位小数
-  {
-    out[0] = '0' + (x100 / 1000) % 10;         // 十位
-    out[1] = '0' + (x100 / 100) % 10;          // 个位
-    out[2] = '.';
-    out[3] = '0' + (x100 / 10) % 10;           // 十分位
-    out[4] = '\0';
-  }
-  else                      // < 10: 2 位小数
-  {
-    out[0] = '0' + (x100 / 100) % 10;          // 个位
-    out[1] = '.';
-    out[2] = '0' + (x100 / 10) % 10;           // 十分位
-    out[3] = '0' + x100 % 10;                  // 百分位
-    out[4] = '\0';
-  }
-}
-
-/**
- * 在 (x,y) 绘制自适应数值 (x.xx/xx.x)
- *
- * 两种格式均为 4 字符, 等宽字体下宽度一致, 无需右移。
- */
-static void DrawValue(uint8_t x,uint8_t y,float value)
-{
-  char buf[8];
-
-  value_to_str(value,buf);
-  OLED_DrawASCII(x,y,buf);
-}
-
-
-
-/**
- * 双通道 ADC 采样 (Scan 连续转换)
- *
- * 扫描顺序: Rank1 = ADC_IN0 (电流), Rank2 = ADC_IN1 (电压)
- * 每次进入先 Stop + Start 重新锁定序列起点, 保证第一个读的是 IN0。
- * 每通道采样 ADC_SAMPLE_COUNT 次取平均。
- */
-static void ADC_Sample(void)
-{
-  uint32_t current_sum = 0;
-  uint32_t voltage_sum = 0;
-  float adc_voltage;
-  float voltage_adc;
-  uint16_t i;
-
-  // 重新启动 ADC, 使扫描序列从 Rank1 (ADC_IN0) 开始
-  HAL_ADC_Stop(&hadc);
-  __HAL_ADC_CLEAR_FLAG(&hadc, ADC_FLAG_EOC | ADC_FLAG_EOS);
-  HAL_ADC_Start(&hadc);
-
-  for(i = 0; i < ADC_SAMPLE_COUNT; i++)
-  {
-    // Rank1: ADC_IN0 电流
-    if(HAL_ADC_PollForConversion(&hadc,100)==HAL_OK)
-    {
-      current_sum += HAL_ADC_GetValue(&hadc);
-    }
-
-    // Rank2: ADC_IN1 电压
-    if(HAL_ADC_PollForConversion(&hadc,100)==HAL_OK)
-    {
-      voltage_sum += HAL_ADC_GetValue(&hadc);
-    }
-  }
-
-  current_adc_average = (uint16_t)(current_sum / ADC_SAMPLE_COUNT);
-  voltage_adc_average = (uint16_t)(voltage_sum / ADC_SAMPLE_COUNT);
-
-  // 电流: Vadc -> I = Vadc / (增益 * 分流电阻)
-  adc_voltage = current_adc_average * ADC_VREF / ADC_RESOLUTION;
-  current_average = adc_voltage / (INA199_GAIN * SHUNT_RESISTOR);
-
-  // 电压: Vadc -> Vout = Vadc * 分压比
-  voltage_adc = voltage_adc_average * ADC_VREF / ADC_RESOLUTION;
-  output_voltage = voltage_adc * VOLTAGE_DIVIDER;
-}
-
-
-/**
- * 电流/电压一阶低通滤波 (alpha = LOWPASS_ALPHA)
- *
- * 首帧直接使用采样值, 之后:
- *   显示值 = 显示值 * (1-alpha) + 本次采样 * alpha
- *
- * 功率级未打开时 (输出≈0V) 电流采样引脚悬空读到乱值, 强制归零。
- */
-static void LowPass_Filter(void)
-{
-  const float alpha = LOWPASS_ALPHA;
-
-  // 功率级未打开: 输出≈0V, 电流通道悬空, 直接归零并复位滤波状态
-  if(output_voltage < POWER_OFF_VOLTAGE)
-  {
-    current_display = 0.0f;
-    voltage_display = 0.0f;
-    filter_init = 0;
-    return;
-  }
-
-  if(!filter_init)
-  {
-    current_display = current_average;
-    voltage_display = output_voltage;
-    filter_init = 1;
-  }
-  else
-  {
-    current_display =
-        current_display * (1.0f-alpha)
-        + current_average * alpha;
-
-    voltage_display =
-        voltage_display * (1.0f-alpha)
-        + output_voltage * alpha;
-  }
-}
 
 /* USER CODE END 0 */
 
@@ -272,21 +99,12 @@ int main(void)
   MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
   TIM17_Delay_Init();
+
   OLED_Init();
 
-  // ADC校准
-  HAL_ADCEx_Calibration_Start(&hadc);
+  BSP_ADC_Init();
 
-  // 启动ADC连续转换
-  HAL_ADC_Start(&hadc);
-
-  // 计数器清0
-  __HAL_TIM_SET_COUNTER(&htim3,0);
-  __HAL_TIM_SET_COUNTER(&htim16,0);
-
-  // 启动 PWM 输出
-  HAL_TIM_PWM_Start(&htim3,TIM_CHANNEL_1);
-  HAL_TIM_PWM_Start(&htim16,TIM_CHANNEL_1);
+  BSP_PWM_Init();
   
   /* USER CODE END 2 */
 
@@ -294,27 +112,29 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while(1)
   {
-    // 双通道采样 + 软件滤波
-    ADC_Sample();
-    LowPass_Filter();
+    // 采样更新
+    BSP_ADC_Update();
 
     OLED_Clear();
 
+    float voltage = BSP_ADC_GetVoltage();
+    float current = BSP_ADC_GetCurrent();
+
     // 第一行：显示瓦数 —— 功率 = 显示的 V x A, 保证三者一致
     OLED_SetFont(FONT_DSDigital20B);
-    DrawValue(4,0,voltage_display * current_display);
+    Draw3Float(4,0,voltage * current);
     OLED_SetFont(FONT_DSDigital14B);
     OLED_DrawASCII(52,6,"W");
 
     // 第二行：显示 V、A 值
     OLED_SetFont(FONT_wqi8);
-    DrawValue(0,24,voltage_display);
+    Draw3Float(0,24,voltage);
     OLED_SetFont(FONT_misc5x8);
     OLED_DrawASCII(25,26,"V");
 
     OLED_SetFont(FONT_wqi8);
-    DrawValue(35,24,current_display);
-    OLED_SetFont(FONT_misc5x8);
+    Draw3Float(35,24,current);
+    OLED_SetFont(FONT_misc5x8) ;
     OLED_DrawASCII(60,26,"A");
 
     // 分割线
