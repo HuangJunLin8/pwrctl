@@ -6,10 +6,25 @@
 
 // -------------------------------- 默认参数 (BSP 配置) --------------------------------
 // 后续由 CLI 通过 BSP_LightLoad_SetConfig() 调整
+// 进入轻载模式的电流阈值
+// 小于此值并满足电压稳定条件后进入跳脉冲
 #define LIGHT_LOAD_CURRENT_THRESHOLD_DEFAULT   0.2f    // A
-#define LIGHT_LOAD_VOLTAGE_WINDOW_DEFAULT      0.5f    // V
+
+
+// 轻载电压迟滞范围
+// 增大: 跳周期变长, 开关损耗降低, 输出纹波增加
+#define LIGHT_LOAD_VOLTAGE_WINDOW_DEFAULT      1.0f    // V
+
+
+// 进入轻载模式前的持续时间
+// 防止负载波动导致误进入轻载
 #define LIGHT_LOAD_ENTER_TIME_MS_DEFAULT       50u     // ms
+
+
+// 退出轻载模式的电流阈值
+// 超过此值立即恢复正常闭环
 #define LIGHT_LOAD_EXIT_CURRENT_DEFAULT        0.5f    // A
+
 
 // 控制周期 (DMA 回调 ~2.3ms), 用于把 enter_time(ms) 换算成控制周期数
 #define CONTROL_TICK_MS       2.3f
