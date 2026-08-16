@@ -1,6 +1,7 @@
 #MicroXplorer Configuration settings - do not modify
 ADC.ContinuousConvMode=ENABLE
-ADC.IPParameters=ContinuousConvMode,SamplingTime,ScanConvMode
+ADC.DMAContinuousRequests=ENABLE
+ADC.IPParameters=ContinuousConvMode,SamplingTime,ScanConvMode,DMAContinuousRequests
 ADC.SamplingTime=ADC_SAMPLETIME_239CYCLES_5
 ADC.ScanConvMode=ADC_SCAN_DIRECTION_FORWARD
 CAD.formats=
