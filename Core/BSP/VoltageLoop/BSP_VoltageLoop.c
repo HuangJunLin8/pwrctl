@@ -1,4 +1,5 @@
 #include "BSP_VoltageLoop.h"
+#include "BSP_DutyLimitLearn.h"
 #include "tim.h"
 #include "main.h"
 
@@ -27,7 +28,10 @@
 //   duty 越小 -> pulse 越大 -> 输出越接近输入 (安全下限)
 //   duty 越大 -> pulse 越小 -> 输出电压越高
 #define DUTY_MIN                5       // pulse≈260, 输出≈输入 (软启动起点)
-#define DUTY_MAX                185     // pulse≈100, 理想约13V上限, 为9V目标留余量
+
+// 原固定上限, 现由 BSP_DutyLimitLearn 动态学习替代 (学习模块硬上限 220);
+// 保留作参考 (强电源 + 重载时动态限制可越过此值, 弱电源会自动更低)
+#define DUTY_MAX                185
 
 // 软启动: 参考电压从 0 斜坡到设定值, 每步增量 (200 步 ≈ 0.46s 爬满)
 #define SOFT_START_STEP         (VOLTAGE_SETPOINT / 200.0f)
@@ -114,8 +118,9 @@ void BSP_VoltageLoop_Update(float vout, float iout)
     duty += VOLTAGE_LOOP_KP * (v_err - v_err_prev) + VOLTAGE_LOOP_KI * v_err;
 
     // 限幅 (兼做抗积分饱和)
+    // 下限固定 DUTY_MIN; 上限改用动态学习限制 (替代原固定 DUTY_MAX)
     if(duty < DUTY_MIN) duty = DUTY_MIN;
-    if(duty > DUTY_MAX) duty = DUTY_MAX;
+    if(duty > BSP_DutyLimitLearn_GetLimit()) duty = BSP_DutyLimitLearn_GetLimit();
 
     v_err_prev = v_err;
 
@@ -130,6 +135,16 @@ void BSP_VoltageLoop_Update(float vout, float iout)
 float BSP_VoltageLoop_GetSetpoint(void)
 {
     return v_setpoint;
+}
+
+
+/**
+ * 获取当前反向占空比 (电压环输出, 已限幅)
+ * 供 BSP_DutyLimitLearn 判断电压环是否顶到限制
+ */
+float BSP_VoltageLoop_GetDuty(void)
+{
+    return duty;
 }
 
 

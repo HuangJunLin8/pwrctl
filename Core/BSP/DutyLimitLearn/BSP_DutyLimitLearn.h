@@ -1,0 +1,23 @@
+#ifndef PWRCTL_DUTY_LIMIT_LEARN_H
+#define PWRCTL_DUTY_LIMIT_LEARN_H
+
+/**
+ * 动态 PWM 最大限制学习 (BSP_DutyLimitLearn)
+ *
+ * 升压 PWM 为反向控制: duty 增大 -> TIM CCR 减小 -> 升压能力增强。
+ * 电压环原固定 DUTY_MAX=185, 对不同输入电源能力不合理:
+ *   弱电源可能撑不到那么高, 强电源又可能被过早限制。
+ *
+ * 本模块自动学习当前电源/功率级合适的最大 duty 限制:
+ *   启动从保守值开始, 周期性逐步放宽, 测量输出功率,
+ *   找到最大稳定输出功率对应的工作点后锁定。
+ *
+ * 只输出动态限制 (BSP_DutyLimitLearn_GetLimit), 不直接控制 PWM;
+ * 由 BSP_VoltageLoop 用它替代原 DUTY_MAX 限幅。
+ */
+
+void BSP_DutyLimitLearn_Init(void);
+void BSP_DutyLimitLearn_Update(float vout, float iout, float current_duty);
+float BSP_DutyLimitLearn_GetLimit(void);
+
+#endif // PWRCTL_DUTY_LIMIT_LEARN_H
