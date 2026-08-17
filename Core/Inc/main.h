@@ -63,6 +63,10 @@ void Error_Handler(void);
 #define OUTPUT_I_GPIO_Port GPIOA
 #define OUTPUT_V_Pin GPIO_PIN_1
 #define OUTPUT_V_GPIO_Port GPIOA
+#define INPUT_V_Pin GPIO_PIN_2
+#define INPUT_V_GPIO_Port GPIOA
+#define CTRL_V_Pin GPIO_PIN_3
+#define CTRL_V_GPIO_Port GPIOA
 #define BOOST_EN_Pin GPIO_PIN_4
 #define BOOST_EN_GPIO_Port GPIOA
 #define PWM1_Pin GPIO_PIN_6
