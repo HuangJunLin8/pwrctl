@@ -83,7 +83,8 @@ void OLED_DrawUTF8(uint8_t x, uint8_t y, const char *str);
 // 绘制自适应3位数小数 (x.xx/xx.x)
 void Draw3Float(uint8_t x,uint8_t y,float value);
 
-
+// 显示无符号整数 (0~999, 去掉前导零)
+void DrawUInt(uint8_t x, uint8_t y, uint16_t val);
 
 
 // ---------------------------- 测试调试API ----------------------------

@@ -70,37 +70,6 @@ void SystemClock_Config(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
-/**
- * 显示无符号整数 (0~999, 去掉前导零), 用于 PWM CCR 等计数值
- * 用当前 OLED 字体绘制
- */
-static void DrawUInt(uint8_t x, uint8_t y, uint16_t val)
-{
-    char buf[4];
-
-    if(val > 999) val = 999;
-
-    buf[0] = '0' + (val / 100) % 10;
-    buf[1] = '0' + (val / 10) % 10;
-    buf[2] = '0' + val % 10;
-    buf[3] = '\0';
-
-    // 去掉前导零
-    if(buf[0] == '0')
-    {
-        buf[0] = buf[1];
-        buf[1] = buf[2];
-        buf[2] = '\0';
-        if(buf[0] == '0')
-        {
-            buf[0] = buf[1];
-            buf[1] = '\0';
-        }
-    }
-
-    OLED_DrawASCII(x, y, buf);
-}
-
 /* USER CODE END 0 */
 
 /**
