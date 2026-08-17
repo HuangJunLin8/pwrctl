@@ -9,23 +9,22 @@
 static uint16_t adc_dma_buf[ADC_DMA_BUF_SIZE];
 
 // ADC采样结果 (四通道)
-static uint16_t current_adc_average = 0;    // 电流采样平均值 (IN0)
-static uint16_t voltage_adc_average = 0;    // 电压采样平均值 (IN1)
-static uint16_t input_voltage_adc_average = 0;  // 电源输入分压采样平均值 (IN2)
-static uint16_t ctrl_voltage_adc_average = 0;   // 未知分压采样平均值 (IN3)
+static uint16_t current_adc_average = 0;          // 输出电流采样平均值 (IN0)
+static uint16_t voltage_adc_average = 0;          // 输出电压采样平均值 (IN1)
+static uint16_t input_voltage_adc_average = 0;    // 输入分压采样平均值 (IN2)
+static uint16_t temper_voltage_adc_average = 0;   // 温度分压采样平均值 (IN3)
 
+// 输入电压
+static float input_voltage = 0.0f;          // 输入电压
+static float in_voltage_display = 0.0f;     // 输入电压滤波
 
 // 输出电流
-static float current_average = 0.0f;        // 平均电流
-static float current_display = 0.0f;        // 滤波后显示电流
-
+static float current_average = 0.0f;        // 输出电流
+static float current_display = 0.0f;        // 输出电流滤波
 
 // 输出电压
 static float output_voltage = 0.0f;         // 输出电压
-static float voltage_display = 0.0f;        // 滤波后显示电压
-
-// 输入电压
-static float input_voltage = 0.0f;          // 电源输入分压 ADC 引脚电压 (IN2)
+static float out_voltage_display = 0.0f;    // 输出电压滤波
 
 // 输出上管温度
 static float temper_voltage  = 0.0f;        // 测温电阻分压 ADC 引脚电压 (IN3)
@@ -139,36 +138,59 @@ static float NTC_GetTemperature(float resistance)
  * 首帧直接使用采样值, 之后:
  *   显示值 = 显示值 * (1-alpha) + 本次采样 * alpha
  *
- * 功率级未打开时 (输出≈0V) 电流采样引脚悬空读到乱值, 强制归零。
+ * 功率级未打开时:
+ *   输出电压、电流归零
+ *   输入电压保持显示
  */
 static void LowPass_Filter(void)
 {
     const float alpha = LOWPASS_ALPHA;
 
-    // 功率级未打开: 输出≈0V, 电流通道悬空, 直接归零并复位滤波状态
+    // 功率级未打开:
+    // 输出≈0V, 电流采样引脚悬空读到乱值
+    // 输入电压仍然有效, 不清零
     if(output_voltage < POWER_OFF_VOLTAGE)
     {
+        // 输入电压独立滤波
+        in_voltage_display =
+            in_voltage_display * (1.0f - alpha)
+            + input_voltage * alpha;
+
+        // 输出电压和电流清零
         current_display = 0.0f;
-        voltage_display = 0.0f;
+        out_voltage_display = 0.0f;
+
+        // 复位输出相关滤波状态
         filter_init = 0;
         return;
     }
 
+
     if(!filter_init)
     {
         current_display = current_average;
-        voltage_display = output_voltage;
+        out_voltage_display = output_voltage;
+        in_voltage_display = input_voltage;
+
         filter_init = 1;
     }
     else
     {
+        // 输入电压滤波
+        in_voltage_display =
+            in_voltage_display * (1.0f - alpha)
+            + input_voltage * alpha;
+
+        // 输出电流滤波
         current_display =
-            current_display * (1.0f-alpha)
+            current_display * (1.0f - alpha)
             + current_average * alpha;
 
-        voltage_display =
-            voltage_display * (1.0f-alpha)
+        // 输出电压滤波
+        out_voltage_display =
+            out_voltage_display * (1.0f - alpha)
             + output_voltage * alpha;
+
     }
 }
 
@@ -185,34 +207,33 @@ static void ADC_ProcessDmaBuffer(void)
     uint32_t current_sum = 0;
     uint32_t voltage_sum = 0;
     uint32_t input_sum = 0;
-    uint32_t ctrl_sum = 0;
+    uint32_t temper_sum = 0;
     uint16_t i;
 
     for(i = 0; i < ADC_DMA_BUF_SIZE; i += ADC_NUM_CHANNELS)
     {
         current_sum += adc_dma_buf[i];       // IN0 电流
         voltage_sum += adc_dma_buf[i + 1];   // IN1 输出电压
-        input_sum    += adc_dma_buf[i + 2];  // IN2 电源输入分压
-        ctrl_sum     += adc_dma_buf[i + 3];  // IN3 未知分压
+        input_sum   += adc_dma_buf[i + 2];   // IN2 输入分压
+        temper_sum  += adc_dma_buf[i + 3];   // IN3 温度分压
     }
 
     current_adc_average = (uint16_t)(current_sum / (ADC_DMA_BUF_SIZE / ADC_NUM_CHANNELS));
     voltage_adc_average = (uint16_t)(voltage_sum / (ADC_DMA_BUF_SIZE / ADC_NUM_CHANNELS));
     input_voltage_adc_average = (uint16_t)(input_sum / (ADC_DMA_BUF_SIZE / ADC_NUM_CHANNELS));
-    ctrl_voltage_adc_average  = (uint16_t)(ctrl_sum / (ADC_DMA_BUF_SIZE / ADC_NUM_CHANNELS));
+    temper_voltage_adc_average  = (uint16_t)(temper_sum / (ADC_DMA_BUF_SIZE / ADC_NUM_CHANNELS));
 
     // 输出电流: Vadc -> I = Vadc / (增益 * 分流电阻)
     current_average = (current_adc_average * ADC_VREF / ADC_RESOLUTION) / (INA199_GAIN * SHUNT_RESISTOR);
 
     // 输出电压: Vadc -> Vout = Vadc * 分压比
-    output_voltage = voltage_adc_average * ADC_VREF / ADC_RESOLUTION * VOLTAGE_DIVIDER;
+    output_voltage = voltage_adc_average * ADC_VREF / ADC_RESOLUTION * OUTPUT_VOLTAGE_DIVIDER;
 
     // 输入电压
-    input_voltage = input_voltage_adc_average * ADC_VREF / ADC_RESOLUTION;
-
+    input_voltage = input_voltage_adc_average * ADC_VREF / ADC_RESOLUTION * INPUT_VOLTAGE_DIVIDER;
 
     // NTC 温度
-    temper_voltage  = ctrl_voltage_adc_average * ADC_VREF / ADC_RESOLUTION;
+    temper_voltage  = temper_voltage_adc_average * ADC_VREF / ADC_RESOLUTION;
     float ntc_resistance;
     ntc_resistance = NTC_GetResistance(temper_voltage);
     temperature = NTC_GetTemperature(ntc_resistance);
@@ -271,34 +292,30 @@ void BSP_ADC_Init(void)
     HAL_ADC_Start_DMA(&hadc, (uint32_t*)adc_dma_buf, ADC_DMA_BUF_SIZE);
 }
 
-
 /**
- *  获取滤波后电压值
+ *  获取滤波后输入电压值
  */
-float BSP_ADC_GetVoltage(void)
+float BSP_ADC_GetInputVoltage(void)
 {
-    return voltage_display;
+    return in_voltage_display;
 }
 
 
 /**
- *  获取滤波后电流值
+ *  获取滤波后输出电压值
+ */
+float BSP_ADC_GetVoltage(void)
+{
+    return out_voltage_display;
+}
+
+
+/**
+ *  获取滤波后输出电流值
  */
 float BSP_ADC_GetCurrent(void)
 {
     return current_display;
-}
-
-
-/**
- *  获取电源输入分压 (IN2) 的 ADC 引脚电压
- *
- *  注意: 分压比未知, 返回的是分压后 ADC 引脚电压 (0~3.3V);
- *        如需真实输入电压, 补上分压比即可。
- */
-float BSP_ADC_GetInputVoltage(void)
-{
-    return input_voltage;
 }
 
 
