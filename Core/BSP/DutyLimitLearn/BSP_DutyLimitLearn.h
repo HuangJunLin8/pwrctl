@@ -11,7 +11,8 @@
  * 本模块自动学习当前电源/功率级合适的最大 duty 限制,
  * 状态机 SEARCH -> BACKOFF -> LOCK:
  *   SEARCH  周期性逐步放宽限制, 记录实际输出功率最高的工作点
- *          (最佳 duty 取电压环实际 current_duty, 含死区/连续回落确认)
+ *          (最佳限制取被优化的 duty_limit 而非电压环实际需求,
+ *           避免回退后限制低于工作点; 含死区/连续回落确认)
  *          Pout < POWER_LEARN_MIN_POWER_DEFAULT 时禁止学习
  *          (空载/轻载不做判断, 保持当前限制)
  *   BACKOFF 确认过峰后回退到最佳 duty 并留裕量

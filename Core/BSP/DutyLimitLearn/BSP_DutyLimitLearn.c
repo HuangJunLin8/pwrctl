@@ -63,7 +63,7 @@ typedef enum
 static learn_state_t learn_state = LEARN_STATE_SEARCH;
 static float duty_limit = DUTY_START_LIMIT;         // 动态限制 (电压环限幅用)
 static float best_power = 0.0f;                     // 已记录的最佳输出功率
-static float best_duty_limit = DUTY_START_LIMIT;    // 最佳功率对应的实际 duty
+static float best_duty_limit = DUTY_START_LIMIT;    // 最佳功率对应的 duty_limit
 static float power_filter = 0.0f;                   // 输出功率滤波值
 static uint8_t drop_counter = 0;                    // 连续回落计数 (峰值确认)
 static uint32_t last_learn_tick = 0;                // 上次学习步进时刻
@@ -107,7 +107,7 @@ float BSP_DutyLimitLearn_GetLimit(void)
  *     - 低功率 (Pout < POWER_LEARN_MIN_POWER_DEFAULT) 禁止学习:
  *       不加限/不更新 best/不做峰值判断/清空回落计数, 保持当前 duty_limit
  *     - 电压环顶到限制附近时:
- *       功率 > best+死区 -> 记最佳点 (best_duty = current_duty)
+ *       功率 > best+死区 -> 记最佳点 (best_duty_limit = duty_limit)
  *       功率 < best*0.98 -> 连续计数, 满 3 次确认过峰 -> 进 BACKOFF
  *     - 否则 duty_limit += DUTY_STEP, 不超过 DUTY_HARD_MAX
  *   BACKOFF:
@@ -116,7 +116,8 @@ float BSP_DutyLimitLearn_GetLimit(void)
  *     - 冷却期内 (RELEARN_COOLDOWN_MS) 不动作
  *     - 检测负载变化: 功率 > best*1.2 或 vout < v_ref_i - 1.0V
  *       满足任一 -> 以当前 duty_limit 为新起点重新 SEARCH
- *       (不恢复 DUTY_START_LIMIT, 负载变化通常在已有工作点附近)
+ *       (不恢复 DUTY_START_LIMIT, 负载变化通常在已有工作点附近;
+ *        best_duty_limit 同初始化为当前 duty_limit)
  */
 void BSP_DutyLimitLearn_Update(float vout, float iout, float current_duty)
 {
@@ -147,11 +148,14 @@ void BSP_DutyLimitLearn_Update(float vout, float iout, float current_duty)
             return;
         }
 
-        // 功率创新高 (含死区): 记最佳点, 最佳 duty 用实际产生功率的 current_duty
+        // 功率创新高 (含死区): 记最佳点。
+        // 最佳限制记录被优化的 duty_limit 而非电压环实际需求 current_duty:
+        //   current_duty 在限幅窗口内可低于 duty_limit, 回退再减裕量会压到工作点以下
+        //   (记录 duty_limit, BACKOFF 后仍 >= 工作点, 不会限制掉原本够用的输出)
         if(power_filter > best_power + POWER_UPDATE_THRESHOLD)
         {
             best_power = power_filter;
-            best_duty_limit = current_duty;
+            best_duty_limit = duty_limit;
             drop_counter = 0;
         }
         // 功率相对峰值回落超过 2%: 可能过峰, 连续确认后才回退
@@ -198,7 +202,7 @@ void BSP_DutyLimitLearn_Update(float vout, float iout, float current_duty)
         if(power_filter > best_power * RELEARN_POWER_RATIO)
         {
             best_power = power_filter;
-            best_duty_limit = current_duty;
+            best_duty_limit = duty_limit;
             drop_counter = 0;
             last_relearn_tick = HAL_GetTick();
             learn_state = LEARN_STATE_SEARCH;      // 保持当前 duty_limit 作新起点
@@ -208,7 +212,7 @@ void BSP_DutyLimitLearn_Update(float vout, float iout, float current_duty)
         if(vout < BSP_VoltageLoop_GetVRefI() - RELEARN_VOLTAGE_DROP)
         {
             best_power = power_filter;
-            best_duty_limit = current_duty;
+            best_duty_limit = duty_limit;
             drop_counter = 0;
             last_relearn_tick = HAL_GetTick();
             learn_state = LEARN_STATE_SEARCH;
