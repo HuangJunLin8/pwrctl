@@ -128,7 +128,7 @@ int main(void)
     // ---- 四区域显示: 左侧 IN/CT (两路新增 ADC),
     // 右侧 V/A ----
     float vin     = BSP_ADC_GetInputVoltage();   // IN2 电源输入分压 (ADC 引脚电压)
-    float vctrl   = BSP_ADC_GetCtrlVoltage();    // IN3 未知分压 (ADC 引脚电压)
+    float temper   = BSP_ADC_GetTemperature();   // 获取 NTC 温度值
     float voltage = BSP_ADC_GetVoltage();        // 输出电压 (滤波后)
     float current = BSP_ADC_GetCurrent();        // 输出电流 (滤波后)
 
@@ -150,7 +150,7 @@ int main(void)
 
     // 左下: CT 未知分压
     OLED_SetFont(FONT_wqi8);
-    Draw3Float(0, 24, vctrl);
+    Draw3Float(0, 24, temper);
     OLED_SetFont(FONT_misc5x8);
     OLED_DrawASCII(26, 25, "V");
 

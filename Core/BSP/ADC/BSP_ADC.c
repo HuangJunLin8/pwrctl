@@ -15,24 +15,119 @@ static uint16_t input_voltage_adc_average = 0;  // 电源输入分压采样平�
 static uint16_t ctrl_voltage_adc_average = 0;   // 未知分压采样平均值 (IN3)
 
 
-// 电流
+// 输出电流
 static float current_average = 0.0f;        // 平均电流
 static float current_display = 0.0f;        // 滤波后显示电流
 
 
-// 电压
+// 输出电压
 static float output_voltage = 0.0f;         // 输出电压
 static float voltage_display = 0.0f;        // 滤波后显示电压
 
-// 新增两路 (分压比未知, 先显示 ADC 引脚电压)
+// 输入电压
 static float input_voltage = 0.0f;          // 电源输入分压 ADC 引脚电压 (IN2)
-static float ctrl_voltage  = 0.0f;          // 未知分压 ADC 引脚电压 (IN3)
 
+// 输出上管温度
+static float temper_voltage  = 0.0f;        // 测温电阻分压 ADC 引脚电压 (IN3)
+static float temperature = 0.0f;            // 温度℃
 
 uint8_t filter_init = 0;
 
 // 扫描序列通道数 (IN0 电流 + IN1 电压 + IN2 输入分压 + IN3 未知分压)
 #define ADC_NUM_CHANNELS   4
+
+
+
+// -------------------------------- NTC 温度映射 --------------------------------
+typedef struct
+{
+    float resistance;   // kΩ
+    float temperature;  // ℃
+} NTC_Table_t;
+
+
+static const NTC_Table_t ntc_table[] =
+{
+    {10.000f, 25},
+    {8.309f,  30},
+    {7.727f,  32},
+    {6.939f,  35},
+    {5.313f,  40},
+    {4.354f,  45},
+    {3.588f,  50},
+    {2.973f,  55},
+    {2.476f,  60},
+    {2.072f,  65},
+    {1.742f,  70},
+    {1.472f,  75},
+    {1.249f,  80},
+    {0.911f,  90},
+    {0.675f, 100},
+    {0.508f, 110},
+    {0.388f, 120}
+};
+
+
+#define NTC_TABLE_SIZE (sizeof(ntc_table)/sizeof(ntc_table[0]))
+
+
+
+// ADC电压转换NTC阻值
+static float NTC_GetResistance(float voltage)
+{
+    float resistance;
+
+    if(voltage <= 0.01f)
+        return 999.0f;
+
+    // NTC在上，10k下拉
+    resistance = NTC_PULL_RESISTOR *
+                 (NTC_VREF / voltage - 1.0f);
+
+    return resistance / 1000.0f; // 转kΩ
+}
+
+
+
+// 电阻查温度（线性插值）
+static float NTC_GetTemperature(float resistance)
+{
+    uint8_t i;
+
+
+    // 太冷
+    if(resistance >= ntc_table[0].resistance)
+        return ntc_table[0].temperature;
+
+
+    // 太热
+    if(resistance <= ntc_table[NTC_TABLE_SIZE-1].resistance)
+        return ntc_table[NTC_TABLE_SIZE-1].temperature;
+
+
+    for(i = 0; i < NTC_TABLE_SIZE-1; i++)
+    {
+        float r1 = ntc_table[i].resistance;
+        float r2 = ntc_table[i+1].resistance;
+
+
+        if(resistance <= r1 && resistance >= r2)
+        {
+            float t1 = ntc_table[i].temperature;
+            float t2 = ntc_table[i+1].temperature;
+
+
+            return t1 +
+                   (r1 - resistance) *
+                   (t2 - t1) /
+                   (r1 - r2);
+        }
+    }
+
+
+    return 0;
+}
+
 
 
 // -------------------------------- 数据处理 --------------------------------
@@ -106,15 +201,22 @@ static void ADC_ProcessDmaBuffer(void)
     input_voltage_adc_average = (uint16_t)(input_sum / (ADC_DMA_BUF_SIZE / ADC_NUM_CHANNELS));
     ctrl_voltage_adc_average  = (uint16_t)(ctrl_sum / (ADC_DMA_BUF_SIZE / ADC_NUM_CHANNELS));
 
-    // 电流: Vadc -> I = Vadc / (增益 * 分流电阻)
+    // 输出电流: Vadc -> I = Vadc / (增益 * 分流电阻)
     current_average = (current_adc_average * ADC_VREF / ADC_RESOLUTION) / (INA199_GAIN * SHUNT_RESISTOR);
 
-    // 电压: Vadc -> Vout = Vadc * 分压比
+    // 输出电压: Vadc -> Vout = Vadc * 分压比
     output_voltage = voltage_adc_average * ADC_VREF / ADC_RESOLUTION * VOLTAGE_DIVIDER;
 
-    // 新增两路: 分压比未知, 直接显示 ADC 引脚电压 (Vadc * Vref/4095)
+    // 输入电压
     input_voltage = input_voltage_adc_average * ADC_VREF / ADC_RESOLUTION;
-    ctrl_voltage  = ctrl_voltage_adc_average * ADC_VREF / ADC_RESOLUTION;
+
+
+    // NTC 温度
+    temper_voltage  = ctrl_voltage_adc_average * ADC_VREF / ADC_RESOLUTION;
+    float ntc_resistance;
+    ntc_resistance = NTC_GetResistance(temper_voltage);
+    temperature = NTC_GetTemperature(ntc_resistance);
+
 
     LowPass_Filter();
 
@@ -201,9 +303,9 @@ float BSP_ADC_GetInputVoltage(void)
 
 
 /**
- *  获取未知分压 (IN3) 的 ADC 引脚电压 (分压比未知, 未缩放)
+ *  获取 NTC 温度值
  */
-float BSP_ADC_GetCtrlVoltage(void)
+float BSP_ADC_GetTemperature(void)
 {
-    return ctrl_voltage;
+    return temperature;
 }
