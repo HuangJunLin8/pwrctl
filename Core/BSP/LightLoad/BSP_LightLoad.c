@@ -13,7 +13,7 @@
 
 // 轻载电压迟滞范围
 // 增大: 跳周期变长, 开关损耗降低, 输出纹波增加
-#define LIGHT_LOAD_VOLTAGE_WINDOW_DEFAULT      1.0f    // V
+#define LIGHT_LOAD_VOLTAGE_WINDOW_DEFAULT      3.0f    // V
 
 
 // 进入轻载模式前的持续时间
