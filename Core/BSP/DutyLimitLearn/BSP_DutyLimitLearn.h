@@ -12,8 +12,12 @@
  * 状态机 SEARCH -> BACKOFF -> LOCK:
  *   SEARCH  周期性逐步放宽限制, 记录实际输出功率最高的工作点
  *          (最佳 duty 取电压环实际 current_duty, 含死区/连续回落确认)
+ *          Pout < POWER_LEARN_MIN_POWER_DEFAULT 时禁止学习
+ *          (空载/轻载不做判断, 保持当前限制)
  *   BACKOFF 确认过峰后回退到最佳 duty 并留裕量
- *   LOCK    锁定最终限制, 保证 CCR 不再跳变
+ *   LOCK    锁定最终限制, 保证 CCR 不再跳变;
+ *           冷却期后检测负载变化 (功率增 1.2x 或 vout 跟不上参考)
+ *           -> 以当前 duty_limit 为新起点重新 SEARCH, 不恢复起点
  *
  * 只输出动态限制 (BSP_DutyLimitLearn_GetLimit), 不直接控制 PWM;
  * 由 BSP_VoltageLoop 用它替代原 DUTY_MAX 限幅。

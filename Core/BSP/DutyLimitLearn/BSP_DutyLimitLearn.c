@@ -1,4 +1,5 @@
 #include "BSP_DutyLimitLearn.h"
+#include "BSP_VoltageLoop.h"
 #include "main.h"
 
 // -------------------------------- 学习参数 --------------------------------
@@ -39,13 +40,22 @@
 // 此时加大限制才有意义, 功率判断才有效
 #define LIMIT_NEAR_WINDOW       3
 
+// 低功率禁止学习: Pout < 该值 (W) 时不做任何学习判断
+// (空载/轻载 Pout 无意义, 不能用于找最大功率点)
+#define POWER_LEARN_MIN_POWER_DEFAULT   5.0f
+
+// LOCK 状态重新学习条件
+#define RELEARN_POWER_RATIO     1.2f    // 当前功率 > 学习功率 * 1.2 -> 负载需求增加
+#define RELEARN_VOLTAGE_DROP    1.0f    // vout < v_ref_i - 1.0V  -> duty_limit 不足
+#define RELEARN_COOLDOWN_MS     5000u   // 重新学习后冷却, 防 SEARCH/LOCK 快速切换
+
 // -------------------------------- 学习状态 --------------------------------
 
 typedef enum
 {
     LEARN_STATE_SEARCH,     // 扫描: duty_limit 逐步增加, 记录最高功率点
     LEARN_STATE_BACKOFF,    // 已确认过峰: 回退到最佳实际 duty 并留裕量
-    LEARN_STATE_LOCK        // 锁定最终 duty_limit, 不再变化
+    LEARN_STATE_LOCK        // 锁定 duty_limit; 检测负载变化决定是否重新学习
 } learn_state_t;
 
 // -------------------------------- 内部状态 --------------------------------
@@ -57,6 +67,7 @@ static float best_duty_limit = DUTY_START_LIMIT;    // 最佳功率对应的实�
 static float power_filter = 0.0f;                   // 输出功率滤波值
 static uint8_t drop_counter = 0;                    // 连续回落计数 (峰值确认)
 static uint32_t last_learn_tick = 0;                // 上次学习步进时刻
+static uint32_t last_relearn_tick = 0;              // 上次重新学习时刻 (冷却)
 
 
 // -------------------------------- 接口实现 --------------------------------
@@ -73,6 +84,7 @@ void BSP_DutyLimitLearn_Init(void)
     power_filter = 0.0f;
     drop_counter = 0;
     last_learn_tick = HAL_GetTick();
+    last_relearn_tick = HAL_GetTick();
 }
 
 /**
@@ -90,16 +102,21 @@ float BSP_DutyLimitLearn_GetLimit(void)
  * @param iout         当前输出电流 (帧平均)
  * @param current_duty 电压环当前反向占空比 (BSP_VoltageLoop_GetDuty)
  *
- * 流程 (状态机):
+ * 状态机:
  *   SEARCH:
- *     - power_filter 每次调用都更新 (0.9/0.1 滤波)
- *     - 电压环顶到限制附近时: 功率 > best+死区 -> 记最佳点 (best_duty = current_duty)
+ *     - 低功率 (Pout < POWER_LEARN_MIN_POWER_DEFAULT) 禁止学习:
+ *       不加限/不更新 best/不做峰值判断/清空回落计数, 保持当前 duty_limit
+ *     - 电压环顶到限制附近时:
+ *       功率 > best+死区 -> 记最佳点 (best_duty = current_duty)
  *       功率 < best*0.98 -> 连续计数, 满 3 次确认过峰 -> 进 BACKOFF
  *     - 否则 duty_limit += DUTY_STEP, 不超过 DUTY_HARD_MAX
  *   BACKOFF:
  *     - duty_limit = best_duty - DUTY_BACKOFF (留裕量), 进 LOCK
  *   LOCK:
- *     - duty_limit 固定, 不再变化
+ *     - 冷却期内 (RELEARN_COOLDOWN_MS) 不动作
+ *     - 检测负载变化: 功率 > best*1.2 或 vout < v_ref_i - 1.0V
+ *       满足任一 -> 以当前 duty_limit 为新起点重新 SEARCH
+ *       (不恢复 DUTY_START_LIMIT, 负载变化通常在已有工作点附近)
  */
 void BSP_DutyLimitLearn_Update(float vout, float iout, float current_duty)
 {
@@ -116,6 +133,13 @@ void BSP_DutyLimitLearn_Update(float vout, float iout, float current_duty)
     switch(learn_state)
     {
     case LEARN_STATE_SEARCH:
+        // 低功率禁止学习: 空载/轻载 Pout 太小, 不能用于找最大功率点
+        if(pout < POWER_LEARN_MIN_POWER_DEFAULT)
+        {
+            drop_counter = 0;
+            return;
+        }
+
         // 电压环没顶到限制附近: 加大限制不改变输出, 功率判断无意义
         if(current_duty < duty_limit - LIMIT_NEAR_WINDOW)
         {
@@ -152,6 +176,7 @@ void BSP_DutyLimitLearn_Update(float vout, float iout, float current_duty)
         {
             duty_limit = DUTY_HARD_MAX;
             learn_state = LEARN_STATE_LOCK;
+            last_relearn_tick = HAL_GetTick();     // 锁定即开始冷却
         }
         break;
 
@@ -161,11 +186,37 @@ void BSP_DutyLimitLearn_Update(float vout, float iout, float current_duty)
         if(duty_limit < DUTY_MIN_REF)
             duty_limit = DUTY_MIN_REF;
         learn_state = LEARN_STATE_LOCK;
+        last_relearn_tick = HAL_GetTick();         // 锁定即开始冷却
         break;
 
     case LEARN_STATE_LOCK:
+        // 冷却期内禁止再次重新学习, 防 SEARCH/LOCK 快速切换
+        if(HAL_GetTick() - last_relearn_tick < RELEARN_COOLDOWN_MS)
+            return;
+
+        // 条件1: 当前功率明显超过学习点 -> 负载需求增加, 之前学习点可能不是最佳
+        if(power_filter > best_power * RELEARN_POWER_RATIO)
+        {
+            best_power = power_filter;
+            best_duty_limit = current_duty;
+            drop_counter = 0;
+            last_relearn_tick = HAL_GetTick();
+            learn_state = LEARN_STATE_SEARCH;      // 保持当前 duty_limit 作新起点
+            return;
+        }
+        // 条件2: 输出电压跟不上参考 -> 当前 duty_limit 可能不足
+        if(vout < BSP_VoltageLoop_GetVRefI() - RELEARN_VOLTAGE_DROP)
+        {
+            best_power = power_filter;
+            best_duty_limit = current_duty;
+            drop_counter = 0;
+            last_relearn_tick = HAL_GetTick();
+            learn_state = LEARN_STATE_SEARCH;
+            return;
+        }
+        break;
+
     default:
-        // 锁定: 不做任何变化
         break;
     }
 }
