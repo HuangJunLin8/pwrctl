@@ -122,8 +122,35 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while(1)
   {
-
     OLED_Clear();
+
+#if 0
+    float voltage = BSP_ADC_GetVoltage();
+    float current = BSP_ADC_GetCurrent();
+
+    // 第一行：显示瓦数 —— 功率 = 显示的 V x A, 保证三者一致
+    OLED_SetFont(FONT_DSDigital20B);
+    Draw3Float(4,0,voltage * current);
+    OLED_SetFont(FONT_DSDigital14B);
+    OLED_DrawASCII(52,6,"W");
+
+    // 第二行：显示 V、A 值
+    OLED_SetFont(FONT_wqi8);
+    Draw3Float(0,24,voltage);
+    OLED_SetFont(FONT_misc5x8);
+    OLED_DrawASCII(25,26,"V");
+
+    OLED_SetFont(FONT_wqi8);
+    Draw3Float(35,24,current);
+    OLED_SetFont(FONT_misc5x8) ;
+    OLED_DrawASCII(60,26,"A");
+
+    // 分割线
+    OLED_DrawHLine(0, 21, 64, 1);
+    OLED_DrawVLine(32, 21, 11, 1);
+
+
+#else
 
     // ---- 四区域显示: 左侧 IN/CT (两路新增 ADC),
     // 右侧 V/A ----
@@ -133,7 +160,7 @@ int main(void)
     float current = BSP_ADC_GetCurrent();        // 输出电流 (滤波后)
 
     // 分隔线: 左/右两列 + 上/下两行
-    OLED_DrawVLine(32, 0, 32, 1);
+    OLED_DrawVLine(33, 0, 32, 1);
     OLED_DrawHLine(0, 20, 64, 1);
 
     // 左上: IN 电源输入分压
@@ -148,17 +175,20 @@ int main(void)
     OLED_SetFont(FONT_misc5x8);
     OLED_DrawASCII(60, 9, "V");
 
-    // 左下: CT 未知分压
+    // 左下: 温度
     OLED_SetFont(FONT_wqi8);
     Draw3Float(0, 24, temper);
     OLED_SetFont(FONT_misc5x8);
-    OLED_DrawASCII(26, 25, "V");
+    OLED_DrawASCII(23, 25, "°C");
 
     // 右下: A 输出电流
     OLED_SetFont(FONT_wqi8);
     Draw3Float(35, 24, current);
     OLED_SetFont(FONT_misc5x8);
     OLED_DrawASCII(60, 25, "A");
+
+#endif
+
 
     OLED_Flush();
     HAL_Delay(50);
