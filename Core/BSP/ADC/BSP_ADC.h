@@ -20,7 +20,7 @@
 #define OUTPUT_VOLTAGE_DIVIDER      5.67f
 
 // 输入电压分压比
-#define INPUT_VOLTAGE_DIVIDER       1.0f
+#define INPUT_VOLTAGE_DIVIDER       2.046f
 
 // 功率级未打开判定阈值 (输出低于该值视为无功率, 电流归零)
 #define POWER_OFF_VOLTAGE           0.5f
