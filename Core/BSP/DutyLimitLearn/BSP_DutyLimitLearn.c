@@ -12,10 +12,10 @@
 #define DUTY_START_LIMIT        (DUTY_MIN_REF + DUTY_START_MARGIN)   // = 25
 
 // 学习步进: 每个学习周期 duty_limit += DUTY_STEP
-#define DUTY_STEP               2
+#define DUTY_STEP               1
 
 // 学习周期: 每 LEARN_INTERVAL_MS 毫秒执行一次步进 (不跟随电压环 435Hz)
-#define LEARN_INTERVAL_MS       500u
+#define LEARN_INTERVAL_MS       200u
 
 // 输出功率滤波: power_filter = 0.9*旧 + 0.1*新
 #define POWER_ALPHA_OLD         0.9f
