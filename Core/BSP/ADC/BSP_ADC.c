@@ -5,12 +5,14 @@
 #include "main.h"
 
 // DMA 连续采样缓冲
-// 扫描序交错存放: [IN0电流, IN1电压, IN0电流, IN1电压, ...]
+// 扫描序交错存放: [IN0电流, IN1电压, IN2输入分压, IN3未知分压, ...]
 static uint16_t adc_dma_buf[ADC_DMA_BUF_SIZE];
 
-// ADC采样结果 (双通道)
+// ADC采样结果 (四通道)
 static uint16_t current_adc_average = 0;    // 电流采样平均值 (IN0)
 static uint16_t voltage_adc_average = 0;    // 电压采样平均值 (IN1)
+static uint16_t input_voltage_adc_average = 0;  // 电源输入分压采样平均值 (IN2)
+static uint16_t ctrl_voltage_adc_average = 0;   // 未知分压采样平均值 (IN3)
 
 
 // 电流
@@ -22,11 +24,15 @@ static float current_display = 0.0f;        // 滤波后显示电流
 static float output_voltage = 0.0f;         // 输出电压
 static float voltage_display = 0.0f;        // 滤波后显示电压
 
+// 新增两路 (分压比未知, 先显示 ADC 引脚电压)
+static float input_voltage = 0.0f;          // 电源输入分压 ADC 引脚电压 (IN2)
+static float ctrl_voltage  = 0.0f;          // 未知分压 ADC 引脚电压 (IN3)
+
 
 uint8_t filter_init = 0;
 
-// 扫描序列通道数 (IN0 电流 + IN1 电压)
-#define ADC_NUM_CHANNELS   2
+// 扫描序列通道数 (IN0 电流 + IN1 电压 + IN2 输入分压 + IN3 未知分压)
+#define ADC_NUM_CHANNELS   4
 
 
 // -------------------------------- 数据处理 --------------------------------
@@ -83,22 +89,32 @@ static void ADC_ProcessDmaBuffer(void)
 {
     uint32_t current_sum = 0;
     uint32_t voltage_sum = 0;
+    uint32_t input_sum = 0;
+    uint32_t ctrl_sum = 0;
     uint16_t i;
 
     for(i = 0; i < ADC_DMA_BUF_SIZE; i += ADC_NUM_CHANNELS)
     {
         current_sum += adc_dma_buf[i];       // IN0 电流
-        voltage_sum += adc_dma_buf[i + 1];   // IN1 电压
+        voltage_sum += adc_dma_buf[i + 1];   // IN1 输出电压
+        input_sum    += adc_dma_buf[i + 2];  // IN2 电源输入分压
+        ctrl_sum     += adc_dma_buf[i + 3];  // IN3 未知分压
     }
 
     current_adc_average = (uint16_t)(current_sum / (ADC_DMA_BUF_SIZE / ADC_NUM_CHANNELS));
     voltage_adc_average = (uint16_t)(voltage_sum / (ADC_DMA_BUF_SIZE / ADC_NUM_CHANNELS));
+    input_voltage_adc_average = (uint16_t)(input_sum / (ADC_DMA_BUF_SIZE / ADC_NUM_CHANNELS));
+    ctrl_voltage_adc_average  = (uint16_t)(ctrl_sum / (ADC_DMA_BUF_SIZE / ADC_NUM_CHANNELS));
 
     // 电流: Vadc -> I = Vadc / (增益 * 分流电阻)
     current_average = (current_adc_average * ADC_VREF / ADC_RESOLUTION) / (INA199_GAIN * SHUNT_RESISTOR);
 
     // 电压: Vadc -> Vout = Vadc * 分压比
     output_voltage = voltage_adc_average * ADC_VREF / ADC_RESOLUTION * VOLTAGE_DIVIDER;
+
+    // 新增两路: 分压比未知, 直接显示 ADC 引脚电压 (Vadc * Vref/4095)
+    input_voltage = input_voltage_adc_average * ADC_VREF / ADC_RESOLUTION;
+    ctrl_voltage  = ctrl_voltage_adc_average * ADC_VREF / ADC_RESOLUTION;
 
     LowPass_Filter();
 
@@ -169,4 +185,25 @@ float BSP_ADC_GetVoltage(void)
 float BSP_ADC_GetCurrent(void)
 {
     return current_display;
+}
+
+
+/**
+ *  获取电源输入分压 (IN2) 的 ADC 引脚电压
+ *
+ *  注意: 分压比未知, 返回的是分压后 ADC 引脚电压 (0~3.3V);
+ *        如需真实输入电压, 补上分压比即可。
+ */
+float BSP_ADC_GetInputVoltage(void)
+{
+    return input_voltage;
+}
+
+
+/**
+ *  获取未知分压 (IN3) 的 ADC 引脚电压 (分压比未知, 未缩放)
+ */
+float BSP_ADC_GetCtrlVoltage(void)
+{
+    return ctrl_voltage;
 }

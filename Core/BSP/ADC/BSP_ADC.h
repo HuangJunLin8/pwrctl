@@ -1,8 +1,8 @@
 #ifndef PWRCTL_ADC_H
 #define PWRCTL_ADC_H
 
-// DMA 采样缓冲长度 (采样点数, 双通道交错存放; 越大噪声越低, RAM 占用越大)
-// 每通道平均窗口 = ADC_DMA_BUF_SIZE / 2 个采样
+// DMA 采样缓冲长度 (采样点数, 四通道交错存放; 越大噪声越低, RAM 占用越大)
+// 每通道平均窗口 = ADC_DMA_BUF_SIZE / 4 个采样
 #define ADC_DMA_BUF_SIZE    256
 
 // 软件低通滤波系数 (越小越平滑, 但响应越慢)
@@ -26,5 +26,7 @@
 void BSP_ADC_Init();
 float BSP_ADC_GetVoltage(void);
 float BSP_ADC_GetCurrent(void);
+float BSP_ADC_GetInputVoltage(void);   // IN2 电源输入分压 (ADC 引脚电压, 分压比未知)
+float BSP_ADC_GetCtrlVoltage(void);    // IN3 未知分压 (ADC 引脚电压, 分压比未知)
 
 #endif //PWRCTL_ADC_H
