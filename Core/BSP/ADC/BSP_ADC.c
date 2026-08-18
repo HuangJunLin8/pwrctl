@@ -1,7 +1,7 @@
 #include "BSP_ADC.h"
 #include "BSP_VoltageLoop.h"
 #include "BSP_LightLoad.h"
-#include "BSP_DutyLimitLearn.h"
+#include "BSP_PowerMPP.h"
 #include "adc.h"
 #include "main.h"
 
@@ -249,8 +249,8 @@ static void ADC_ProcessDmaBuffer(void)
         // 电压/电流环 (用帧平均输出/电流, 不经显示低通, 避免环路延迟)
         BSP_VoltageLoop_Update(output_voltage, current_average);
 
-        // 动态 duty 上限学习 (内部按 500ms 步进; 空闲期暂停, 避免误判功率回落)
-        BSP_DutyLimitLearn_Update(output_voltage, current_average, BSP_VoltageLoop_GetDuty());
+        // 动态功率限制 MPP 跟踪 (内部按 100ms 步进; 空闲期暂停, 避免误判功率回落)
+        BSP_PowerMPP_Update(output_voltage, current_average);
     }
 }
 

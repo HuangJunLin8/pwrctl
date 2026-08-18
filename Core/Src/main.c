@@ -30,7 +30,7 @@
 #include "BSP_PWM.h"
 #include "BSP_VoltageLoop.h"
 #include "BSP_LightLoad.h"
-#include "BSP_DutyLimitLearn.h"
+#include "BSP_PowerMPP.h"
 #include "SSD1315.h"
 /* USER CODE END Includes */
 
@@ -119,8 +119,8 @@ int main(void)
   // 轻载状态机 (状态需在首个 DMA 回调前就绪)
   BSP_LightLoad_Init();
 
-  // 动态 duty 上限学习 (需在首个 DMA 回调前就绪)
-  BSP_DutyLimitLearn_Init();
+  // 动态功率限制 MPP 跟踪 (需在首个 DMA 回调前就绪)
+  BSP_PowerMPP_Init();
 
   BSP_ADC_Init();
 

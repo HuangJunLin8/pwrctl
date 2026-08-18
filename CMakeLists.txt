@@ -37,7 +37,7 @@ add_executable(${CMAKE_PROJECT_NAME}
         Core/BSP/PWM/BSP_PWM.c
         Core/BSP/VoltageLoop/BSP_VoltageLoop.c
         Core/BSP/LightLoad/BSP_LightLoad.c
-        Core/BSP/DutyLimitLearn/BSP_DutyLimitLearn.c)
+        Core/BSP/PowerMPP/BSP_PowerMPP.c)
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
@@ -66,7 +66,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Core/BSP/PWM
     Core/BSP/VoltageLoop
     Core/BSP/LightLoad
-    Core/BSP/DutyLimitLearn
+    Core/BSP/PowerMPP
     Libs/Font
 )
 

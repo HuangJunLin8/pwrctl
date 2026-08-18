@@ -1,5 +1,5 @@
 #include "BSP_VoltageLoop.h"
-#include "BSP_DutyLimitLearn.h"
+#include "BSP_PowerMPP.h"
 #include "tim.h"
 #include "main.h"
 
@@ -29,7 +29,7 @@
 //   duty 越大 -> pulse 越小 -> 输出电压越高
 #define DUTY_MIN                5       // pulse≈260, 输出≈输入 (软启动起点)
 
-// 原固定上限, 现由 BSP_DutyLimitLearn 动态学习替代 (学习模块硬上限 220);
+// 原固定上限, 现由 BSP_PowerMPP 动态跟踪替代 (MPP 模块硬上限 220);
 // 保留作参考 (强电源 + 重载时动态限制可越过此值, 弱电源会自动更低)
 #define DUTY_MAX                185
 
@@ -120,7 +120,7 @@ void BSP_VoltageLoop_Update(float vout, float iout)
     // 限幅 (兼做抗积分饱和)
     // 下限固定 DUTY_MIN; 上限改用动态学习限制 (替代原固定 DUTY_MAX)
     if(duty < DUTY_MIN) duty = DUTY_MIN;
-    if(duty > BSP_DutyLimitLearn_GetLimit()) duty = BSP_DutyLimitLearn_GetLimit();
+    if(duty > BSP_PowerMPP_GetLimit()) duty = BSP_PowerMPP_GetLimit();
 
     v_err_prev = v_err;
 
@@ -140,7 +140,7 @@ float BSP_VoltageLoop_GetSetpoint(void)
 
 /**
  * 获取当前反向占空比 (电压环输出, 已限幅)
- * 供 BSP_DutyLimitLearn 判断电压环是否顶到限制
+ * 保留供观察/调试 (MPP 模块不再需要 current_duty)
  */
 float BSP_VoltageLoop_GetDuty(void)
 {
