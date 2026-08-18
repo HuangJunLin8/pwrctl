@@ -14,7 +14,7 @@
 #define VOLTAGE_LOOP_KI         2.0f
 
 // 恒流设定 (A), 硬编码; 电流过限时电压参考被压低 (CC), 电流不足时恢复设定电压 (CV)
-#define CURRENT_SETPOINT        3.0f
+#define CURRENT_SETPOINT        6.0f
 
 // 电流环增量式 PI 增益 (单位: V/A/步), 控制频率 ~435Hz
 // 输出是"电压参考修正量" (V), 经钳位后作为电压环目标; 值由实测调优
@@ -145,6 +145,17 @@ float BSP_VoltageLoop_GetSetpoint(void)
 float BSP_VoltageLoop_GetDuty(void)
 {
     return duty;
+}
+
+
+/**
+ * 获取电流环电压参考 v_ref_i (CC/CV 切换后的实际电压目标)
+ * 供 BSP_DutyLimitLearn 判断输出电压是否跟不上参考 (LOCK 重新学习条件 2)
+ * 只读, 不影响环路
+ */
+float BSP_VoltageLoop_GetVRefI(void)
+{
+    return v_ref_i;
 }
 
 
