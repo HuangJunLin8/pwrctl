@@ -2,9 +2,19 @@
 
 在某宝的无程序 **STM32F030** 的四管同步整流 DC-DC 电源板上开发，实现恒压/恒流双闭环输出、轻载节能与 OLED 实时监控。
 
-<img width="869" height="1029" alt="image" src="https://github.com/user-attachments/assets/179d81c1-22f4-4345-acdc-4d3b25936f1a" />
+<img width="929" height="668" alt="image" src="https://github.com/user-attachments/assets/4f5d8206-be2d-41b8-a709-0cf8f9cb4823" />
 
-> 要达到此效果，你还需要个 5v 25a+ 的电源
+> 此板子没有烧录程序，而且 OLED 应该是老化坏掉的了，需要重新购买更换
+
+<img width="1583" height="1055" alt="image" src="https://github.com/user-attachments/assets/878647f4-98ba-48f7-9706-8e526a072c47" />
+
+> 强大的扁平线圈电感，使我的功率飙升
+
+
+<img width="955" height="1010" alt="Screenshot_2026-08-19-21-21-29-567_com miui gallery-edit" src="https://github.com/user-attachments/assets/392c5845-e363-47d0-981b-2d1cf7c82f31" />
+
+
+> 各种魔改后能跑上百瓦，但还需要个配个 5v 25a+ 的电源来输入
 
 **注意：** 此为改造后的效果。若未经改造，需要降低目标电压（防止烧 ADC），同时需更改输出电压的检测电阻分压比以显示正确的电压。
 
