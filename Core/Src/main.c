@@ -45,7 +45,7 @@
 #define DISP_PAGE_VAW    0   // 功率/V/A 页
 #define DISP_PAGE_QUAD   1   // 四区域: 输入V / 输出V / 温度 / 电流
 #define DISP_PAGE_CCR    2   // 两路 PWM 的 CCR 值
-#define DISP_PAGE_SELECT  DISP_PAGE_CCR   // 当前显示的页面
+#define DISP_PAGE_SELECT  DISP_PAGE_VAW   // 当前显示的页面
 
 /* USER CODE END PD */
 
